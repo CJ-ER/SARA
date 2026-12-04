@@ -434,7 +434,7 @@ def servir(sistema: Sara, host: str | None = None, puerto: int | None = None, ab
     puerto = int(puerto or cfg["servidor"]["puerto"])
     abrir = cfg["servidor"].get("abrir_navegador", True) if abrir is None else abrir
     local = host in ("127.0.0.1", "localhost", "::1")
-    if not local and not cfg.token and os.environ.get("SARA_PERMITIR_SIN_TOKEN") != "1":
+    if not local and not cfg.token and os.environ.get("SARA_PERMITIR_SIN_TOKEN") != "1" and not cfg["publico"]:
         print("\n[SARA] Por seguridad no se abre a la red sin token.\n"
               "       Define SARA_TOKEN en el archivo .env o usa SARA_HOST=127.0.0.1.\n", file=sys.stderr)
         sys.exit(2)
