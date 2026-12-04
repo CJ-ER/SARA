@@ -1,55 +1,62 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="SARA — retrato de Claude Monet">
   <defs>
     <linearGradient id="fondo" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#8fc7d4"/>
-      <stop offset="100%" stop-color="#5a9e86"/>
+      <stop offset="0%" stop-color="#8ec3cf"/><stop offset="100%" stop-color="#4f8f79"/>
+    </linearGradient>
+    <linearGradient id="piel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#eccca6"/><stop offset="100%" stop-color="#d8ab80"/>
+    </linearGradient>
+    <linearGradient id="barba" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f4f6f7"/><stop offset="100%" stop-color="#c9d2d8"/>
+    </linearGradient>
+    <linearGradient id="paja" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#e4c884"/><stop offset="100%" stop-color="#c7a455"/>
     </linearGradient>
     <clipPath id="marco"><rect x="2" y="2" width="60" height="60" rx="15"/></clipPath>
   </defs>
 
   <g clip-path="url(#marco)">
     <rect x="2" y="2" width="60" height="60" fill="url(#fondo)"/>
-    <!-- pinceladas del jardín (Giverny) -->
-    <g opacity="0.55" stroke-linecap="round" fill="none">
-      <path d="M7 12 q4 -2 8 0" stroke="#bfe3c6" stroke-width="2.4"/>
-      <path d="M46 10 q5 -2 10 1" stroke="#9fd0e0" stroke-width="2.4"/>
-      <path d="M8 54 q5 -2 10 0" stroke="#7fc0a6" stroke-width="2.6"/>
-      <path d="M44 55 q5 -2 10 -1" stroke="#cfe8d2" stroke-width="2.6"/>
-      <circle cx="52" cy="40" r="2" fill="#f4c6d8" stroke="none"/>
-      <circle cx="11" cy="38" r="2" fill="#f1d58a" stroke="none"/>
+    <g opacity="0.5" stroke-linecap="round" fill="none">
+      <path d="M7 13 q4 -2 8 0" stroke="#bfe0c8" stroke-width="2.2"/>
+      <path d="M47 11 q5 -2 10 1" stroke="#a7d2de" stroke-width="2.2"/>
+      <path d="M8 55 q6 -2 11 0" stroke="#79b79c" stroke-width="2.6"/>
+      <path d="M45 56 q5 -2 10 -1" stroke="#cfe6d4" stroke-width="2.6"/>
+      <circle cx="52" cy="42" r="1.8" fill="#f2bcd0" stroke="none"/>
     </g>
 
-    <!-- chaqueta -->
-    <path d="M14 62 q18 -14 36 0 Z" fill="#37506b"/>
-    <path d="M28 54 l4 5 4 -5 Z" fill="#e9e9ea"/>
+    <!-- hombros / chaqueta clara de pintor -->
+    <path d="M12 62 q20 -15 40 0 Z" fill="#6b7d8c"/>
+    <path d="M27 55 l5 6 5 -6 Z" fill="#eef0f1"/>
 
-    <!-- cuello y cara -->
-    <rect x="28" y="40" width="8" height="8" rx="3" fill="#e7bd97"/>
-    <ellipse cx="32" cy="30" rx="12" ry="13" fill="#eccba4"/>
+    <!-- pelo gris a los lados (entradas, calvicie en la coronilla) -->
+    <path d="M18 30 q-1 -12 14 -13 q15 1 14 13 q-3 -6 -14 -6 q-11 0 -14 6 Z" fill="#cfd6db"/>
 
+    <!-- cara -->
+    <path d="M20 26 q0 16 12 18 q12 -2 12 -18 q0 -10 -12 -10 q-12 0 -12 10 Z" fill="url(#piel)"/>
     <!-- orejas -->
-    <circle cx="20.5" cy="31" r="2.3" fill="#e7bd97"/>
-    <circle cx="43.5" cy="31" r="2.3" fill="#e7bd97"/>
+    <circle cx="20" cy="30" r="2.4" fill="#d8ab80"/><circle cx="44" cy="30" r="2.4" fill="#d8ab80"/>
 
-    <!-- gran barba blanca -->
-    <path d="M20 30 q0 20 12 23 q12 -3 12 -23 q-5 7 -12 7 q-7 0 -12 -7 Z" fill="#eef1f3"/>
-    <path d="M22 33 q3 5 10 5 q7 0 10 -5" fill="none" stroke="#d6dde2" stroke-width="1" opacity="0.7"/>
-    <!-- bigote -->
-    <path d="M24 33 q8 5 16 0 q-8 3 -16 0 Z" fill="#f6f8f9"/>
-
+    <!-- cejas espesas y grises -->
+    <path d="M23.5 25 q3 -2.2 6 -0.3" stroke="#c3ccd2" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+    <path d="M34.5 24.7 q3 -1.9 6 0.3" stroke="#c3ccd2" stroke-width="2.2" fill="none" stroke-linecap="round"/>
     <!-- ojos -->
-    <circle cx="27" cy="28" r="1.8" fill="#43372f"/>
-    <circle cx="37" cy="28" r="1.8" fill="#43372f"/>
-    <!-- cejas -->
-    <path d="M24.5 24 q2.5 -1.5 5 0" stroke="#cfd6db" stroke-width="1.6" fill="none" stroke-linecap="round"/>
-    <path d="M34.5 24 q2.5 -1.5 5 0" stroke="#cfd6db" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+    <circle cx="26.5" cy="28.5" r="1.7" fill="#4a3b31"/><circle cx="37.5" cy="28.5" r="1.7" fill="#4a3b31"/>
     <!-- nariz -->
-    <path d="M32 29 l-1.6 4 q1.6 1.2 3.2 0 Z" fill="#dcab82"/>
+    <path d="M32 29 l-2 5 q2 1.4 4 0 Z" fill="#cf9f76"/>
 
-    <!-- sombrero de ala -->
-    <ellipse cx="32" cy="19.5" rx="18" ry="4.4" fill="#cda96a"/>
-    <ellipse cx="32" cy="19" rx="18" ry="4.4" fill="#cda96a"/>
-    <path d="M20 19 q0 -11 12 -11 q12 0 12 11 Z" fill="#dcb876"/>
-    <path d="M20 18.5 q12 3 24 0" stroke="#b1884b" stroke-width="2.2" fill="none"/>
+    <!-- barba larga y poblada (rasgo clave de Monet) -->
+    <path d="M19 31 q1 10 5 17 q4 8 8 10 q4 -2 8 -10 q4 -7 5 -17 q-4 8 -13 8 q-9 0 -13 -8 Z" fill="url(#barba)"/>
+    <g stroke="#c0c9cf" stroke-width="0.8" opacity="0.7" fill="none" stroke-linecap="round">
+      <path d="M26 40 q0 8 6 14"/><path d="M38 40 q0 8 -6 14"/><path d="M32 39 l0 17"/>
+    </g>
+    <!-- bigote sobre la barba -->
+    <path d="M25 33.5 q7 5 14 0 q-7 3.5 -14 0 Z" fill="#f7f9fa"/>
+
+    <!-- sombrero de paja de ala -->
+    <ellipse cx="32" cy="18.5" rx="19" ry="4.6" fill="url(#paja)"/>
+    <path d="M21 18.5 q0 -12 11 -12 q11 0 11 12 Z" fill="url(#paja)"/>
+    <path d="M21 17.6 q11 3.2 22 0" stroke="#9c7636" stroke-width="2.4" fill="none"/>
+    <ellipse cx="32" cy="18.5" rx="19" ry="4.6" fill="none" stroke="#9c7636" stroke-width="0.8" opacity="0.5"/>
   </g>
 </svg>
