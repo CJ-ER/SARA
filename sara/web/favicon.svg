@@ -1,49 +1,55 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="SARA — Impresión, sol naciente (Claude Monet)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="SARA — retrato de Claude Monet">
   <defs>
-    <linearGradient id="cielo" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#8fa6b4"/>
-      <stop offset="55%" stop-color="#b9b2a8"/>
-      <stop offset="100%" stop-color="#cf9f86"/>
+    <linearGradient id="fondo" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#8fc7d4"/>
+      <stop offset="100%" stop-color="#5a9e86"/>
     </linearGradient>
-    <linearGradient id="mar" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#7d93a1"/>
-      <stop offset="100%" stop-color="#4f6475"/>
-    </linearGradient>
-    <radialGradient id="sol" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#ffb062"/>
-      <stop offset="45%" stop-color="#f0772c"/>
-      <stop offset="100%" stop-color="#e45f1e"/>
-    </radialGradient>
     <clipPath id="marco"><rect x="2" y="2" width="60" height="60" rx="15"/></clipPath>
   </defs>
 
   <g clip-path="url(#marco)">
-    <rect x="2" y="2" width="60" height="34" fill="url(#cielo)"/>
-    <rect x="2" y="34" width="60" height="28" fill="url(#mar)"/>
-
-    <!-- bruma impresionista del cielo -->
-    <g opacity="0.5" stroke-linecap="round" fill="none">
-      <path d="M8 14 q6 -2 12 0" stroke="#c7b9ab" stroke-width="2.6"/>
-      <path d="M40 10 q7 -2 13 1" stroke="#aab7c0" stroke-width="2.6"/>
-      <path d="M44 24 q5 -2 10 0" stroke="#d8b49a" stroke-width="2.2"/>
+    <rect x="2" y="2" width="60" height="60" fill="url(#fondo)"/>
+    <!-- pinceladas del jardín (Giverny) -->
+    <g opacity="0.55" stroke-linecap="round" fill="none">
+      <path d="M7 12 q4 -2 8 0" stroke="#bfe3c6" stroke-width="2.4"/>
+      <path d="M46 10 q5 -2 10 1" stroke="#9fd0e0" stroke-width="2.4"/>
+      <path d="M8 54 q5 -2 10 0" stroke="#7fc0a6" stroke-width="2.6"/>
+      <path d="M44 55 q5 -2 10 -1" stroke="#cfe8d2" stroke-width="2.6"/>
+      <circle cx="52" cy="40" r="2" fill="#f4c6d8" stroke="none"/>
+      <circle cx="11" cy="38" r="2" fill="#f1d58a" stroke="none"/>
     </g>
 
-    <!-- el sol naciente -->
-    <circle cx="24" cy="27" r="8.5" fill="url(#sol)"/>
+    <!-- chaqueta -->
+    <path d="M14 62 q18 -14 36 0 Z" fill="#37506b"/>
+    <path d="M28 54 l4 5 4 -5 Z" fill="#e9e9ea"/>
 
-    <!-- reflejo tembloroso del sol (destellos = varias voces hacia una) -->
-    <g fill="#f0772c" opacity="0.92">
-      <rect x="17" y="37" width="14" height="2.4" rx="1.2"/>
-      <rect x="19" y="42" width="11" height="2.4" rx="1.2" opacity="0.9"/>
-      <rect x="16" y="46.5" width="16" height="2.4" rx="1.2" opacity="0.8"/>
-      <rect x="20" y="51" width="9" height="2.4" rx="1.2" opacity="0.7"/>
-      <rect x="18" y="55" width="13" height="2.4" rx="1.2" opacity="0.6"/>
-    </g>
+    <!-- cuello y cara -->
+    <rect x="28" y="40" width="8" height="8" rx="3" fill="#e7bd97"/>
+    <ellipse cx="32" cy="30" rx="12" ry="13" fill="#eccba4"/>
 
-    <!-- barca al estilo de Monet, apenas insinuada -->
-    <g opacity="0.55" stroke="#2f3b45" stroke-width="1.4" fill="none" stroke-linecap="round">
-      <path d="M44 45 l6 0"/>
-      <path d="M47 45 l0 -5"/>
-    </g>
+    <!-- orejas -->
+    <circle cx="20.5" cy="31" r="2.3" fill="#e7bd97"/>
+    <circle cx="43.5" cy="31" r="2.3" fill="#e7bd97"/>
+
+    <!-- gran barba blanca -->
+    <path d="M20 30 q0 20 12 23 q12 -3 12 -23 q-5 7 -12 7 q-7 0 -12 -7 Z" fill="#eef1f3"/>
+    <path d="M22 33 q3 5 10 5 q7 0 10 -5" fill="none" stroke="#d6dde2" stroke-width="1" opacity="0.7"/>
+    <!-- bigote -->
+    <path d="M24 33 q8 5 16 0 q-8 3 -16 0 Z" fill="#f6f8f9"/>
+
+    <!-- ojos -->
+    <circle cx="27" cy="28" r="1.8" fill="#43372f"/>
+    <circle cx="37" cy="28" r="1.8" fill="#43372f"/>
+    <!-- cejas -->
+    <path d="M24.5 24 q2.5 -1.5 5 0" stroke="#cfd6db" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+    <path d="M34.5 24 q2.5 -1.5 5 0" stroke="#cfd6db" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+    <!-- nariz -->
+    <path d="M32 29 l-1.6 4 q1.6 1.2 3.2 0 Z" fill="#dcab82"/>
+
+    <!-- sombrero de ala -->
+    <ellipse cx="32" cy="19.5" rx="18" ry="4.4" fill="#cda96a"/>
+    <ellipse cx="32" cy="19" rx="18" ry="4.4" fill="#cda96a"/>
+    <path d="M20 19 q0 -11 12 -11 q12 0 12 11 Z" fill="#dcb876"/>
+    <path d="M20 18.5 q12 3 24 0" stroke="#b1884b" stroke-width="2.2" fill="none"/>
   </g>
 </svg>
