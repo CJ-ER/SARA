@@ -1,0 +1,232 @@
+# SARA · Sistema de Agentes con Revisión y Aprendizaje
+
+Varios modelos de IA responden **por separado** a la misma petición. Después se evalúan **entre sí, sin saber quién escribió qué**. Una **jueza elegida cada día** revisa el conjunto y consolida la respuesta. Los errores **verificados** se registran, y un modelo que falla dos veces seguidas pasa por un **curso de recuperación** antes de volver a trabajar.
+
+Es la implementación del *Documento fundacional v1.0* (26/11/2026). Incluye todas las etapas: 0.1 núcleo, 0.2 proveedores y evaluación, 0.3 elecciones, 0.4 revisión y aprendizaje, 0.5 memoria y control, y 1.0 plataforma.
+
+---
+
+## La idea: una arquitectura de orquestación, no un modelo
+
+Igual que en diseño de procesadores se habla de filosofías como **RISC** o **CISC**, SARA propone una **filosofía de orquestación de IA**. En vez de confiar en un único modelo —o en una cadena de modelos que se copian unos a otros y degradan la información (lo que llamo la *cascada de Asimov*)—, varios modelos **responden en paralelo y por separado**, se **evalúan entre sí de forma anónima**, y una **jueza** (que rota cada día según quién supervisa mejor) **consolida** una sola respuesta verificada. El sistema **aprende** de sus errores.
+
+No es un estándar de la industria: es un **patrón que propongo**, aquí implementado y funcionando, pensado para reutilizarse. Su tesis: *la fiabilidad no sale de un modelo más grande, sino de varios modelos que se contrastan y se corrigen.*
+
+Los principios del patrón:
+
+- **Independencia antes que consenso** — responder sin verse evita el sesgo compartido.
+- **Revisión cruzada anónima** — cada respuesta se gana su sitio por sus méritos.
+- **Consolidación con criterio** — la jueza no promedia, decide y justifica.
+- **Aprendizaje** — el error verificado se registra y se corrige.
+- **Un mismo motor, muchas tareas** — chatear, auditar un servidor… son "tipos de tarea" sobre el mismo *pipeline*.
+
+Cualquiera puede usarlo con **sus propias cuentas** (OpenAI, Anthropic/Claude, Gemini…) o con **una sola clave de OpenRouter**, o probarlo sin claves en **modo demostración**. Configúralo abajo.
+
+---
+
+## Arrancar
+
+Solo hace falta **Python 3.10 o superior**. No hay que instalar nada más: ni `pip` ni librerías.
+
+| Sistema | Cómo |
+|---|---|
+| **Windows** | Doble clic en `iniciar.bat` (si no tienes Python: [python.org](https://www.python.org/downloads/), marcando *Add python.exe to PATH*) |
+| **WSL / Ubuntu / macOS** | `bash iniciar.sh` |
+| **Cualquiera** | `python3 -m sara` |
+
+Se abre el navegador en **http://127.0.0.1:8765**. Para detenerlo, pulsa `Ctrl+C` en la terminal. Si el puerto está ocupado, SARA prueba el siguiente.
+
+La interfaz es un chat: tus conversaciones a la izquierda, la respuesta en el centro y la caja de texto abajo. Bajo cada respuesta, un recuadro resume cómo se ha verificado y **Cómo se ha decidido** despliega las respuestas de cada IA, la evaluación cruzada, la decisión de la jueza y la trazabilidad. Las preguntas de seguimiento llevan como contexto los intercambios anteriores de la conversación (hasta cuatro), igual para todas las IA y marcados como no verificados. Los modelos, la jueza, el aprendizaje y la auditoría están en el panel de la barra lateral.
+
+### Modo demostración (sin claves)
+
+Mientras no haya al menos **dos modelos reales** disponibles (por ejemplo, sin claves de API o con un solo modelo en Ollama), SARA arranca con **cuatro modelos simulados**: Atenea, Minerva, Hermes e Ícaro. Los modelos reales y los simulados nunca se mezclan. **No son IA reales.** Sirven para ver el mecanismo completo con las preguntas de ejemplo que aparecen bajo el cuadro de texto:
+
+- Ícaro tiene exceso de confianza y se equivoca a menudo (por ejemplo, dice que la capital de Australia es Sídney).
+- Las evaluadoras lo detectan sin saber que es él. La jueza le pide una corrección y confirma el error con evidencia.
+- Si vuelve a fallar en la siguiente petición, pasa a **recuperación**: la jueza le prepara ejercicios nuevos, se los califica y decide si se reincorpora.
+- Todo queda en las conversaciones y en el panel: *Aprendizaje*, *Jueza y elecciones* y *Auditoría y costes*.
+
+### Usar modelos reales
+
+1. Crea una clave en [OpenRouter](https://openrouter.ai) (menú *Keys*).
+2. Ábrela en el archivo `.env` de esta carpeta (el script de arranque lo crea): `OPENROUTER_API_KEY=sk-or-...`
+3. Reinicia SARA.
+
+`config/modelos.json` ya trae cuatro modelos **gratuitos** de tres empresas distintas: Gemma 4 31B y Gemma 4 26B (Google), Nemotron 3 Ultra (NVIDIA) y ERNIE 5.5 Flash (Baidu). Uno será la jueza del día y los otros tres, las trabajadoras.
+
+- Los modelos `:free` tienen **límites diarios bajos**. Cada petición gasta unas 8–10 llamadas, y la primera del día unas 8 más por la elección. Con poco saldo en OpenRouter los límites suben.
+- Los modelos gratuitos cambian a menudo. Para ver los que hay ahora: `python -m sara listar-modelos openrouter`. Edita los `modelo_api` en `config/modelos.json`.
+- **Cortecs**, **OpenAI**, **Anthropic** y **Gemini** tienen plantillas desactivadas en `config/modelos.json`. Pon la clave en `.env`, el id del modelo y `"habilitado": true`.
+- **Modelos locales (privados)**: están desactivados. Para usarlos con [Ollama](https://ollama.com), pon `"autodetectar": true` en el proveedor `ollama` de `config/modelos.json`; SARA detectará sus modelos al arrancar. Son los únicos que reciben las peticiones marcadas como **sensibles**, pero necesitan un equipo capaz de moverlos con soltura.
+
+---
+
+## Ciclo de una petición (apartado 2 del documento)
+
+| Fase | Qué pasa | Código |
+|---|---|---|
+| 1. Recepción | Identificador, validaciones, retención y presupuesto | `core.py · crear_tarea` |
+| 2. Preparación | Modelos disponibles y activos, jueza del día, aviso de diversidad | `core.py · _ciclo` |
+| 3. Distribución | **La misma petición** a todas, en paralelo y en conversaciones aisladas | `workers.py` |
+| 4. Respuestas | Cada respuesta se **congela** al llegar (la base de datos impide modificarla) | `workers.py`, `db.py` |
+| 5. Evaluación | Etiquetas neutras (P1, P2...), nombres ocultos, orden aleatorio, rúbrica común; nadie evalúa lo suyo | `evaluation.py` |
+| 6. Supervisión | La jueza revisa y puede pedir correcciones (rondas limitadas). Si falla, actúa la suplente | `judge.py` |
+| 7. Consolidación | Conclusión, aportaciones, correcciones, desacuerdos, confianza y trazabilidad | `core.py` |
+| 8. Entrega y aprendizaje | Errores confirmados, lecciones, regla de 2 errores y recuperación | `learning.py` |
+
+**Regla de integridad.** Una tarea solo aparece como *Evaluación multiagente completa* si todas las trabajadoras respondieron, cada propuesta tuvo evaluación cruzada y la jueza resolvió. Si no, aparece como **parcial** y se indica el motivo.
+
+---
+
+## Cómo se aplican las reglas del documento
+
+**Evaluación entre iguales (4.1).** Se usa la rúbrica de pesos 35/25/20/15/5. Se puede abstenerse o declarar un conflicto. El agregado conserva la dispersión y los desacuerdos minoritarios. Por cada evaluadora se mide:
+
+- si puntúa mejor lo que se parece a su propia respuesta (autosimilitud);
+- si favorece a modelos de su mismo origen.
+
+**Elección diaria de la jueza (4.2).** Las reglas están versionadas y publicadas en el panel *Jueza y elecciones*:
+
+1. **Métricas objetivas** como evaluadora (70 %): detección de errores, precisión (falsos positivos), calidad de justificación según la jueza, consistencia, imparcialidad y una **prueba común de calibración** con respuestas conocidas.
+2. **Votos** (30 %): cada modelo activo ordena a las candidatas a partir de expedientes anónimos. Nadie se vota a sí mismo.
+3. **Desempate predeterminado**: mejor calibración → menos mandatos → orden fijo por hash.
+4. **Salvaguardas**:
+   - límite de 3 mandatos consecutivos;
+   - suplente;
+   - elección extraordinaria si la jueza falla dos veces;
+   - votos y elecciones inmodificables.
+
+**Errores (5.1).** Una evaluadora solo puede *sospechar* un error. Para **confirmarlo** hacen falta:
+
+- la evidencia de la jueza;
+- una corroboración independiente: otra evaluadora o la comprobación automática, que en cuentas aritméticas calcula el resultado exacto. Si la jueza es la autora de la propuesta, se exige doble corroboración.
+
+Un error no confirmado **nunca** sanciona. Desde la interfaz puedes confirmar o descartar errores (revisión humana).
+
+**Regla de dos errores y recuperación (5.1.1–5.1.3).** La jueza explica la causa y aporta la corrección. Después prepara ejercicios **nuevos** de la misma competencia y los califica. Si el modelo aprueba (≥ 67 %), se reincorpora; si no, se reintenta, hasta 3 intentos y luego revisión humana. Con modelos de API, «aprender» significa **lecciones en el contexto**: SARA no toca los pesos de ningún modelo.
+
+**Memoria, privacidad y costes (5.2, 6).**
+
+- Retención por petición: al caducar se borra el contenido y se conservan las métricas.
+- Las peticiones **sensibles** solo van a modelos privados y nunca generan lecciones.
+- La auditoría está encadenada con hashes y solo guarda identificadores.
+- Hay presupuesto por tarea y diario.
+- Por defecto SARA solo escucha en `127.0.0.1`. Para abrirlo a la red exige `SARA_TOKEN`.
+
+### Decisiones pendientes del apartado 8.2 y cómo quedan (todas configurables en `config/sara.json`)
+
+| Tema | Elegido |
+|---|---|
+| Hora de la elección | 00:00 Europe/Madrid. Además se celebra sola si al llegar una petición aún no hay jueza |
+| Electorado | Todos los modelos activos, incluida la jueza saliente |
+| Elegibilidad / modelos nuevos | Calibración ≥ 0,5. Sin historial, las métricas valen 0,5 (neutro) |
+| Número de trabajadoras | Mínimo 2, máximo 5. Durante su mandato, la jueza no trabaja (salvo que falten modelos) |
+| Rondas de corrección | 1 por tarea. Si no se resuelve, queda como desacuerdo pendiente |
+| Intervención humana | Casilla *alto impacto* (la respuesta espera aprobación) y revisión humana de errores |
+
+---
+
+## Auditoría de seguridad de servidores
+
+Botón «Auditar un servidor» en la barra lateral. Mismo ciclo que una pregunta, con una fase de preparación distinta:
+
+1. SARA entra por SSH (clave, `BatchMode`) y ejecuta un catálogo de más de 50 comprobaciones **de solo lectura**: sistema, actualizaciones, puertos, cortafuegos, configuración efectiva de SSH, usuarios y sudo, registros de acceso, servicios y temporizadores, Docker (contenedores privilegiados, capacidades, montajes, puertos), permisos, SUID, montajes, AppArmor, copias y Lynis si está instalado.
+2. **Rondas de investigación** (2 por defecto): cada IA lee los datos y pide hasta 8 comandos más para profundizar. SARA solo ejecuta los que pasan una lista blanca (sin redirecciones, sin `;`, sin `$()`, sin órdenes que cambien nada, sin leer secretos); los demás quedan como «rechazados».
+3. Contraseñas, tokens, hashes y claves privadas se ocultan antes de enviar la salida a los modelos. Todas las IA reciben los mismos datos sin saber qué IA pidió cada comando.
+4. Cada IA escribe su informe, se evalúan entre ellas y la jueza entrega uno solo: nota, hallazgos por gravedad con evidencia literal, cómo arreglarlo, lo que está bien y lo que no se pudo comprobar.
+5. **Arreglos que aplica SARA.** En la pestaña «Arreglos» de la auditoría, SARA propone un plan con los comandos exactos (las IA proponen y la jueza lo revisa). Tú marcas los que quieras y pulsas «Aplicar los marcados»: SARA, por SSH, hace copia de seguridad de cada fichero que toca, aplica el cambio, lo verifica y, si algo falla o se pierde el acceso (SSH/cortafuegos), lo revierte sola. Lo destructivo (borrar datos, migrar de software, tirar el firewall) nunca se aplica solo: queda como paso manual con sus instrucciones. Puedes hacer preguntas de seguimiento sobre el informe.
+
+Los datos del servidor se guardan en `data/servidores.json` (sin secretos: solo la ruta de la clave). Todo lo ejecutado queda en «Cómo se ha decidido → Datos del servidor». Ajustes en `config/sara.json`, apartado `auditoria`. Solo audita servidores tuyos o con autorización.
+
+## Mapa del código
+
+```
+sara/
+  core.py         CORE: ciclo de la petición, límites, integridad, consultas
+  providers/      PROVIDERS: base.py (contrato generate → ModelResponse), apis.py (OpenAI-compatible,
+                  Anthropic, Gemini), demo.py (simuladores), registry.py (catálogo, Ollama)
+  workers.py      WORKERS: llamadas registradas, propuestas independientes y correcciones
+  evaluation.py   EVALUATION: anonimización, rúbrica y agregado
+  election.py     ELECTION: calibración, votación, desempate y suplente
+  judge.py        JUDGE: consulta y validación de las decisiones de la jueza
+  learning.py     LEARNING: errores confirmados, regla de consecutivos y recuperación
+  memory.py       MEMORY: perfiles de rendimiento, estado de los modelos y retención
+  verifiers.py    Comprobación determinista de cuentas (sin eval: árbol sintáctico)
+  prompts.py      Instrucciones a los modelos en cada papel
+  servidores.py   Auditoría: catálogo, lista blanca, ocultar secretos y SSH
+  db.py           SQLite con triggers que protegen el historial
+  audit.py        Auditoría encadenada con hashes
+  costs.py, metrics.py, security.py, logs.py, config.py
+  api.py          API/UI: servidor HTTP, rutas y cabeceras de seguridad
+  web/            Interfaz (HTML + CSS + JS, sin librerías externas)
+config/           sara.json (reglas y límites) · modelos.json (catálogo)
+tests/            Pruebas automáticas
+data/             Base de datos y logs (se crea al arrancar)
+```
+
+## Línea de órdenes
+
+```bash
+python -m sara                          # servidor + navegador
+python -m sara servidor --no-abrir --puerto 9000
+python -m sara preguntar "¿Cuánto es 17 × 24?"
+python -m sara modelos                  # catálogo y disponibilidad
+python -m sara eleccion                 # elección extraordinaria
+python -m sara auditoria                # verifica la cadena de auditoría
+python -m sara listar-modelos openrouter
+python -m sara mantenimiento            # retención, elección y recuperaciones pendientes
+python -m sara pruebas                  # pruebas automáticas
+```
+
+## API
+
+`GET /api/estado` · `GET|POST /api/tareas` · `GET /api/tareas/{id}` (expediente completo) · `POST /api/tareas/{id}/revision` · `GET /api/modelos` · `GET /api/elecciones` · `GET /api/aprendizaje` · `GET /api/auditoria[/verificar]` · `GET /api/metricas` · `GET /metrics` (Prometheus).
+
+Las rutas de administración necesitan `SARA_TOKEN_ADMIN` si está definido:
+
+- `POST /api/modelos/{id}/estado`
+- `POST /api/elecciones/extraordinaria`
+- `POST /api/errores/{id}/confirmar|descartar`
+- `POST /api/recuperaciones/{modelo}/lanzar`
+- `POST /api/modelos/detectar`
+
+## Pruebas
+
+`python -m sara pruebas` ejecuta las pruebas automáticas. Cubren las **pruebas imprescindibles del apartado 7.2**:
+
+- misma petición e independencia;
+- proveedor caído, tiempo agotado, respuesta inválida y cuota;
+- casos con respuesta conocida y falsos positivos;
+- elecciones con empate, abstención, candidata no disponible y participante nuevo;
+- la jueza no puede modificar el historial ni saltarse el límite de rondas;
+- un error no confirmado no sanciona.
+
+También prueban los adaptadores HTTP contra un servidor local que imita las APIs y un ciclo completo con modelos que solo ven texto.
+
+## Docker (para tu servidor)
+
+```bash
+cp .env.example .env      # pon tus claves
+docker compose up -d --build
+```
+
+Se publica solo en `127.0.0.1:8765`. Para entrar por Tailscale:
+
+1. Define `SARA_TOKEN` en `.env`.
+2. Cambia el puerto publicado.
+3. Borra `SARA_PERMITIR_SIN_TOKEN` de `docker-compose.yml`.
+
+## Cambios técnicos respecto al documento
+
+El documento marca estas tecnologías como *propuesta técnica*, así que se pueden cambiar:
+
+- **FastAPI → servidor HTTP de la biblioteca estándar**, para que funcione sin instalar nada. Las rutas están separadas en `api.py · Aplicacion`, así que pasar a FastAPI más adelante es directo.
+- **PostgreSQL → SQLite** (un solo fichero, `data/sara.db`). Todo el acceso pasa por `db.py`.
+- **Redis**: todavía no hace falta (el documento lo deja para una fase posterior). Las tareas largas van en hilos con un límite de concurrencia.
+
+## Límites (apartado 1.5.2)
+
+- Que varios modelos coincidan **no demuestra** que tengan razón. La confianza es una valoración, no una garantía.
+- La comprobación automática solo cubre cuentas aritméticas. El resto depende de las evidencias que aporten los modelos.
+- Los modelos simulados del modo demo sirven para ver el mecanismo, no para obtener respuestas.

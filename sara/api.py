@@ -1,0 +1,453 @@
+"""API / UI: servidor HTTP de SARA (solo biblioteca estándar).
+
+Expone la API JSON y la interfaz web. No permite saltarse los controles del
+CORE: todas las acciones pasan por los mismos métodos y validaciones.
+"""
+
+from __future__ import annotations
+
+import errno
+import json
+import mimetypes
+import os
+import re
+import subprocess
+import sys
+import textwrap
+import threading
+import webbrowser
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+from . import __version__
+from .core import ErrorValidacion, Sara
+from .servidores import ErrorConexion, probar_conexion
+from .logs import evento, log
+from .providers.demo import EJEMPLOS
+
+WEB = Path(__file__).resolve().parent / "web"
+_log = log("api")
+
+CABECERAS_SEGURIDAD = {
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "X-Frame-Options": "DENY",
+    "Content-Security-Policy": (
+        "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
+        "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    ),
+}
+
+
+class Ruta:
+    def __init__(self, metodo: str, patron: str, funcion, admin: bool = False, publica: bool = False):
+        self.metodo = metodo
+        self.regex = re.compile("^" + re.sub(r"\{(\w+)\}", r"(?P<\1>[A-Za-z0-9_\-\.:]+)", patron) + "$")
+        self.funcion = funcion
+        self.admin = admin
+        self.publica = publica
+
+
+class Aplicacion:
+    def __init__(self, sistema: Sara):
+        self.s = sistema
+        self._planificando: set[str] = set()
+        self._plan_error: dict[str, str] = {}
+        self.rutas = [
+            Ruta("GET", "/api/salud", self.salud, publica=True),
+            Ruta("GET", "/api/estado", self.estado, publica=True),
+            Ruta("GET", "/api/modelos", self.modelos),
+            Ruta("POST", "/api/modelos/detectar", self.detectar, admin=True),
+            Ruta("POST", "/api/modelos/{mid}/estado", self.estado_modelo, admin=True),
+            Ruta("GET", "/api/tareas", self.tareas),
+            Ruta("POST", "/api/tareas", self.crear_tarea),
+            Ruta("GET", "/api/tareas/{tid}", self.tarea),
+            Ruta("GET", "/api/tareas/{tid}/evidencias", self.evidencias),
+            Ruta("GET", "/api/tareas/{tid}/arreglos", self.arreglos),
+            Ruta("POST", "/api/tareas/{tid}/plan-arreglos", self.plan_arreglos, admin=True),
+            Ruta("POST", "/api/tareas/{tid}/aplicar-arreglos", self.aplicar_arreglos, admin=True),
+            Ruta("POST", "/api/tareas/{tid}/descartar-arreglo", self.descartar_arreglo, admin=True),
+            Ruta("GET", "/api/servidores", self.servidores),
+            Ruta("POST", "/api/servidores", self.guardar_servidor, admin=True),
+            Ruta("POST", "/api/servidores/{sid}/eliminar", self.eliminar_servidor, admin=True),
+            Ruta("POST", "/api/servidores/{sid}/probar", self.probar_servidor, admin=True),
+            Ruta("POST", "/api/auditorias", self.crear_auditoria, admin=True),
+            Ruta("POST", "/api/tareas/{tid}/revision", self.revision),
+            Ruta("GET", "/api/elecciones", self.elecciones),
+            Ruta("POST", "/api/elecciones/extraordinaria", self.extraordinaria, admin=True),
+            Ruta("GET", "/api/aprendizaje", self.aprendizaje),
+            Ruta("POST", "/api/errores/{cid}/confirmar", self.confirmar_error, admin=True),
+            Ruta("POST", "/api/errores/{cid}/descartar", self.descartar_error, admin=True),
+            Ruta("POST", "/api/recuperaciones/{mid}/lanzar", self.lanzar_recuperacion, admin=True),
+            Ruta("GET", "/api/auditoria", self.auditoria),
+            Ruta("GET", "/api/auditoria/verificar", self.verificar),
+            Ruta("GET", "/api/metricas", self.metricas),
+            Ruta("GET", "/api/config", self.config),
+        ]
+
+    # -- manejadores ----------------------------------------------------------------------
+    def salud(self, **_):
+        return {"ok": True, "version": __version__}
+
+    def estado(self, **_):
+        s = self.s
+        vigente = s.elecciones.vigente()
+        demo = s.reg.modo_demo_activo()
+        return {
+            "version": __version__,
+            "modo_demo": demo,
+            "motivo_demo": s.reg.motivo_demo(),
+            "requiere_token": s.seguridad.requiere_token,
+            "periodo": s.elecciones.periodo_actual(),
+            "jueza": {"id": vigente["jueza_id"], "nombre": s.nombre(vigente["jueza_id"]),
+                      "suplente": s.nombre(vigente["suplente_id"])} if vigente else None,
+            "eleccion_fallida": (lambda f: {"motivo": f.get("motivo"), "creada_en": f.get("creada_en")} if f else None)(
+                s.elecciones.ultima_fallida()),
+            "modelos_disponibles": len(s.reg.disponibles()),
+            "ejemplos": EJEMPLOS if demo else [],
+            "limites": {"max_caracteres_peticion": s.cfg["tareas"]["max_caracteres_peticion"],
+                        "retencion_dias_defecto": s.cfg["tareas"]["retencion_dias_defecto"],
+                        "presupuesto_tarea_usd": s.cfg["tareas"]["presupuesto_tarea_usd"]},
+        }
+
+    def modelos(self, **_):
+        return {"modelos": self.s.modelos(), "modo_demo": self.s.reg.modo_demo_activo()}
+
+    def detectar(self, **_):
+        return {"nuevos": self.s.reg.autodetectar_locales()}
+
+    def estado_modelo(self, mid, cuerpo, actor, **_):
+        return self.s.fijar_estado_modelo(mid, str(cuerpo.get("estado", "")), actor=actor)
+
+    def tareas(self, query, **_):
+        limite = min(200, max(1, int((query.get("limite") or ["50"])[0])))
+        return {"tareas": self.s.listar_tareas(limite)}
+
+    def crear_tarea(self, cuerpo, actor, **_):
+        tarea = self.s.crear_tarea(
+            cuerpo.get("peticion", ""),
+            modelos=cuerpo.get("modelos") or None,
+            sensibilidad=cuerpo.get("sensibilidad", "normal"),
+            retencion_dias=cuerpo.get("retencion_dias"),
+            alto_impacto=bool(cuerpo.get("alto_impacto")),
+            presupuesto_usd=cuerpo.get("presupuesto_usd"),
+            actor=actor,
+            conversacion=cuerpo.get("conversacion") or None,
+        )
+        if not tarea.get("duplicada"):
+            self.s.lanzar(tarea["id"])
+        return HTTPStatus.ACCEPTED, {"id": tarea["id"], "estado": tarea["estado"], "duplicada": bool(tarea.get("duplicada")),
+                                     "conversacion_id": tarea.get("conversacion_id") or tarea["id"]}
+
+    def evidencias(self, tid, **_):
+        if self.s.tarea(tid) is None:
+            raise KeyError(tid)
+        return {"evidencias": self.s.evidencias(tid)}
+
+    def arreglos(self, tid, **_):
+        if self.s.tarea(tid) is None:
+            raise KeyError(tid)
+        return {"arreglos": self.s.arreglos(tid), "planificando": tid in self._planificando,
+                "error_plan": self._plan_error.get(tid)}
+
+    def plan_arreglos(self, tid, **_):
+        if self.s.tarea(tid) is None:
+            raise KeyError(tid)
+        if tid in self._planificando:
+            return HTTPStatus.ACCEPTED, {"planificando": True}
+
+        def correr():
+            try:
+                self.s.planificar_arreglos(tid)
+            except Exception as e:  # noqa: BLE001
+                self._plan_error[tid] = str(e)
+            finally:
+                self._planificando.discard(tid)
+
+        self._plan_error.pop(tid, None)
+        self._planificando.add(tid)
+        threading.Thread(target=correr, name=f"plan-{tid}", daemon=True).start()
+        return HTTPStatus.ACCEPTED, {"planificando": True}
+
+    def aplicar_arreglos(self, tid, cuerpo, actor, **_):
+        ids = [str(i) for i in (cuerpo.get("ids") or [])]
+        if not ids:
+            return HTTPStatus.BAD_REQUEST, {"error": "No has indicado qué arreglos aplicar"}
+        self.s.aud.registrar(actor, "aplicar_arreglos", tid, ids=ids)
+        return self.s.aplicar_arreglos(tid, ids, actor=actor)
+
+    def descartar_arreglo(self, tid, cuerpo, actor, **_):
+        aid = str(cuerpo.get("id") or "")
+        self.s.aud.registrar(actor, "descartar_arreglo", tid, arreglo=aid)
+        return self.s.descartar_arreglo(tid, aid)
+
+    def servidores(self, **_):
+        return {"servidores": self.s.servidores.listar()}
+
+    def guardar_servidor(self, cuerpo, actor, **_):
+        srv = self.s.servidores.guardar(cuerpo)
+        self.s.aud.registrar(actor, "servidor_guardado", srv["id"], nombre=srv["nombre"], host=srv["host"],
+                             usuario=srv["usuario"], sudo=srv["sudo"])
+        return srv
+
+    def eliminar_servidor(self, sid, actor, **_):
+        if not self.s.servidores.eliminar(sid):
+            raise KeyError(sid)
+        self.s.aud.registrar(actor, "servidor_eliminado", sid)
+        return {"ok": True}
+
+    def probar_servidor(self, sid, **_):
+        srv = self.s.servidores.obtener(sid)
+        if srv is None:
+            raise KeyError(sid)
+        try:
+            return probar_conexion(srv)
+        except ErrorConexion as e:
+            return {"ok": False, "error": str(e)}
+
+    def crear_auditoria(self, cuerpo, actor, **_):
+        tarea = self.s.crear_auditoria(str(cuerpo.get("servidor") or ""), modelos=cuerpo.get("modelos") or None, actor=actor)
+        if not tarea.get("duplicada"):
+            self.s.lanzar(tarea["id"])
+        return HTTPStatus.ACCEPTED, {"id": tarea["id"], "estado": tarea["estado"], "duplicada": bool(tarea.get("duplicada")),
+                                     "conversacion_id": tarea.get("conversacion_id") or tarea["id"]}
+
+    def tarea(self, tid, **_):
+        e = self.s.expediente(tid)
+        if e is None:
+            raise KeyError(tid)
+        return e
+
+    def revision(self, tid, cuerpo, actor, **_):
+        return self.s.revision_humana(tid, str(cuerpo.get("decision", "")), str(cuerpo.get("nota", "")), actor=actor)
+
+    def elecciones(self, **_):
+        return self.s.elecciones_resumen()
+
+    def extraordinaria(self, cuerpo, actor, **_):
+        motivo = str(cuerpo.get("motivo") or "Convocada manualmente")[:300]
+        self.s.convocar_eleccion(motivo, actor=actor)
+        return HTTPStatus.ACCEPTED, {"convocada": True, "motivo": motivo}
+
+    def aprendizaje(self, **_):
+        return self.s.aprendizaje_resumen()
+
+    def confirmar_error(self, cid, cuerpo, actor, **_):
+        return self.s.aprendizaje.confirmar_humano(cid, str(cuerpo.get("evidencia", "")), actor)
+
+    def descartar_error(self, cid, cuerpo, actor, **_):
+        return self.s.aprendizaje.descartar_humano(cid, str(cuerpo.get("motivo", "")), actor)
+
+    def lanzar_recuperacion(self, mid, actor, **_):
+        return HTTPStatus.ACCEPTED, self.s.lanzar_recuperacion(mid, actor=actor)
+
+    def auditoria(self, query, **_):
+        limite = min(1000, max(1, int((query.get("limite") or ["200"])[0])))
+        return {"entradas": self.s.aud.listar(limite)}
+
+    def verificar(self, **_):
+        return self.s.aud.verificar()
+
+    def metricas(self, **_):
+        return self.s.metricas.resumen(self.s)
+
+    def config(self, **_):
+        return self.s.cfg.publico()
+
+
+def crear_manejador(app: Aplicacion):
+    s = app.s
+    max_cuerpo = int(s.cfg["limites"]["max_cuerpo_bytes"])
+
+    class Manejador(BaseHTTPRequestHandler):
+        server_version = f"SARA/{__version__}"
+        sys_version = ""
+
+        def log_message(self, formato, *args):  # silencia el log por defecto en stderr
+            _log.debug("%s %s", self.address_string(), formato % args)
+
+        # -- respuestas --------------------------------------------------------------------
+        def _enviar(self, codigo: int, cuerpo: bytes, tipo: str, cache: bool = False) -> None:
+            self.send_response(codigo)
+            self.send_header("Content-Type", tipo)
+            self.send_header("Content-Length", str(len(cuerpo)))
+            self.send_header("Cache-Control", "public, max-age=300" if cache else "no-store")
+            for k, v in CABECERAS_SEGURIDAD.items():
+                self.send_header(k, v)
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(cuerpo)
+            s.metricas.registrar_http(codigo)
+
+        def _json(self, codigo: int, datos) -> None:
+            cuerpo = json.dumps(datos, ensure_ascii=False, default=str).encode("utf-8")
+            self._enviar(codigo, cuerpo, "application/json; charset=utf-8")
+
+        def _error(self, codigo: int, mensaje: str) -> None:
+            self._json(codigo, {"error": mensaje})
+
+        # -- estáticos ---------------------------------------------------------------------
+        def _estatico(self, ruta: str) -> None:
+            if ruta in ("/", "/index.html"):
+                fichero = WEB / "index.html"
+            elif ruta.startswith("/static/"):
+                fichero = (WEB / ruta[len("/static/"):]).resolve()
+                if WEB.resolve() not in fichero.parents:
+                    return self._error(404, "No encontrado")
+            elif ruta == "/favicon.ico":
+                fichero = WEB / "favicon.svg"
+            else:
+                return self._error(404, "No encontrado")
+            if not fichero.is_file():
+                return self._error(404, "No encontrado")
+            tipo = mimetypes.guess_type(fichero.name)[0] or "application/octet-stream"
+            if fichero.suffix == ".js":
+                tipo = "text/javascript"
+            if tipo.startswith("text/") or tipo in ("image/svg+xml", "text/javascript"):
+                tipo += "; charset=utf-8"
+            self._enviar(200, fichero.read_bytes(), tipo, cache=fichero.name != "index.html")
+
+        # -- despacho ----------------------------------------------------------------------
+        def do_HEAD(self):
+            self.do_GET()
+
+        def do_GET(self):
+            self._despachar("GET")
+
+        def do_POST(self):
+            self._despachar("POST")
+
+        def _despachar(self, metodo: str) -> None:
+            url = urlparse(self.path)
+            ruta = url.path
+            if ruta == "/metrics" and metodo == "GET":
+                if not s.seguridad.autorizado(self.headers):
+                    return self._error(401, "Falta el token de acceso")
+                texto = s.metricas.prometheus(s).encode("utf-8")
+                return self._enviar(200, texto, "text/plain; version=0.0.4; charset=utf-8")
+            if not ruta.startswith("/api/"):
+                if metodo != "GET":
+                    return self._error(405, "Método no permitido")
+                return self._estatico(ruta)
+            for r in app.rutas:
+                m = r.regex.match(ruta)
+                if not m:
+                    continue
+                if r.metodo != metodo:
+                    continue
+                if not r.publica and not s.seguridad.autorizado(self.headers, admin=r.admin):
+                    return self._error(401 if not r.admin else 403,
+                                       "Falta el token de acceso" if not r.admin else "Hace falta el token de administración")
+                cuerpo = {}
+                if metodo == "POST":
+                    longitud = int(self.headers.get("Content-Length") or 0)
+                    if longitud > max_cuerpo:
+                        return self._error(413, "Petición demasiado grande")
+                    if not s.seguridad.permitir(self.client_address[0]):
+                        return self._error(429, "Demasiadas peticiones: espera un minuto")
+                    if longitud:
+                        try:
+                            cuerpo = json.loads(self.rfile.read(longitud).decode("utf-8"))
+                        except (ValueError, UnicodeDecodeError):
+                            return self._error(400, "El cuerpo no es JSON válido")
+                        if not isinstance(cuerpo, dict):
+                            return self._error(400, "El cuerpo debe ser un objeto JSON")
+                actor = "admin" if r.admin else "usuario"
+                try:
+                    resultado = r.funcion(**m.groupdict(), cuerpo=cuerpo, query=parse_qs(url.query), actor=actor)
+                except ErrorValidacion as e:
+                    return self._error(e.codigo, str(e))
+                except (ValueError,) as e:
+                    return self._error(400, str(e))
+                except KeyError as e:
+                    return self._error(404, f"No existe: {e.args[0] if e.args else ''}")
+                except Exception as e:
+                    _log.exception("Error en %s %s", metodo, ruta)
+                    return self._error(500, f"Error interno: {type(e).__name__}")
+                if isinstance(resultado, tuple):
+                    codigo, datos = resultado
+                    return self._json(int(codigo), datos)
+                return self._json(200, resultado)
+            return self._error(404, "Ruta no encontrada")
+
+    return Manejador
+
+
+def es_wsl() -> bool:
+    try:
+        return "microsoft" in Path("/proc/version").read_text().lower()
+    except OSError:
+        return False
+
+
+def abrir_navegador(url: str) -> None:
+    def abrir():
+        try:
+            if es_wsl():
+                for cmd in (["wslview", url], ["explorer.exe", url], ["cmd.exe", "/c", "start", "", url]):
+                    try:
+                        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                        return
+                    except FileNotFoundError:
+                        continue
+            webbrowser.open(url)
+        except Exception:
+            pass
+
+    threading.Timer(0.8, abrir).start()
+
+
+def servir(sistema: Sara, host: str | None = None, puerto: int | None = None, abrir: bool | None = None) -> None:
+    cfg = sistema.cfg
+    host = host or cfg["servidor"]["host"]
+    puerto = int(puerto or cfg["servidor"]["puerto"])
+    abrir = cfg["servidor"].get("abrir_navegador", True) if abrir is None else abrir
+    local = host in ("127.0.0.1", "localhost", "::1")
+    if not local and not cfg.token and os.environ.get("SARA_PERMITIR_SIN_TOKEN") != "1":
+        print("\n[SARA] Por seguridad no se abre a la red sin token.\n"
+              "       Define SARA_TOKEN en el archivo .env o usa SARA_HOST=127.0.0.1.\n", file=sys.stderr)
+        sys.exit(2)
+
+    app = Aplicacion(sistema)
+    manejador = crear_manejador(app)
+    servidor = None
+    for intento in range(11):
+        try:
+            servidor = ThreadingHTTPServer((host, puerto + intento), manejador)
+            puerto = puerto + intento
+            break
+        except OSError as e:
+            if e.errno not in (errno.EADDRINUSE, getattr(errno, "WSAEADDRINUSE", -1), 10048):
+                raise
+    if servidor is None:
+        print(f"[SARA] Los puertos {puerto}-{puerto + 10} están ocupados. Usa SARA_PUERTO=otro.", file=sys.stderr)
+        sys.exit(1)
+    servidor.daemon_threads = True
+
+    url = f"http://{'127.0.0.1' if host in ('0.0.0.0', '::') else host}:{puerto}"
+    demo = sistema.reg.modo_demo_activo()
+    disponibles = sistema.reg.disponibles()
+    print("\n" + "=" * 64)
+    print("  SARA · Sistema de Agentes con Revisión y Aprendizaje")
+    print("=" * 64)
+    print(f"  Abre en el navegador:  {url}")
+    if demo:
+        print("  Modo DEMOSTRACIÓN: modelos simulados (no son IA reales).")
+        for linea in textwrap.wrap(sistema.reg.motivo_demo() or "", 58):
+            print(f"    {linea}")
+    print(f"  Modelos disponibles:   {', '.join(m.nombre for m in disponibles) or 'ninguno'}")
+    print(f"  Datos:                 {sistema.bd.ruta}")
+    print("  Para detener SARA pulsa Ctrl+C")
+    print("=" * 64 + "\n")
+    evento(_log, "Servidor iniciado", url=url, demo=demo)
+    sistema.iniciar_planificador()
+    if abrir:
+        abrir_navegador(url)
+    try:
+        servidor.serve_forever(poll_interval=0.5)
+    except KeyboardInterrupt:
+        print("\n[SARA] Deteniendo...")
+    finally:
+        servidor.server_close()

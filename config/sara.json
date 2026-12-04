@@ -1,0 +1,94 @@
+{
+  "_comentario": "Configuración de SARA. Las claves que empiezan por '_' son comentarios y se ignoran. Los secretos (claves de API) van en el archivo .env, nunca aquí.",
+
+  "servidor": {
+    "_comentario": "Por defecto solo se puede entrar desde este ordenador (127.0.0.1). Para abrirlo a la red define SARA_TOKEN en .env.",
+    "host": "127.0.0.1",
+    "puerto": 8765,
+    "abrir_navegador": true
+  },
+
+  "datos": {
+    "ruta_bd": "data/sara.db",
+    "ruta_logs": "data/logs"
+  },
+
+  "_modo_demo": "auto = usa los modelos simulados mientras no haya al menos 'min_trabajadoras' modelos reales disponibles (reales y simulados nunca se mezclan); siempre; nunca",
+  "modo_demo": "auto",
+
+  "tareas": {
+    "min_trabajadoras": 2,
+    "max_trabajadoras": 5,
+    "_jueza_tambien_trabaja": "false = durante su mandato la jueza no responde como trabajadora (salvo que falten trabajadoras para llegar al mínimo).",
+    "jueza_tambien_trabaja": false,
+    "max_rondas_correccion": 1,
+    "timeout_s": 180,
+    "max_tokens_respuesta": 4000,
+    "max_tokens_evaluacion": 6000,
+    "max_tokens_jueza": 8000,
+    "temperatura": 0.4,
+    "max_caracteres_peticion": 20000,
+    "max_tareas_concurrentes": 3,
+    "retencion_dias_defecto": 30,
+    "presupuesto_tarea_usd": 0.10,
+    "presupuesto_diario_usd": 2.0,
+    "reintentos_jueza_json": 1
+  },
+
+  "rubrica": {
+    "_comentario": "Pesos iniciales del documento fundacional (apartado 4.1.2). Si los cambias, cambia también 'version'.",
+    "version": "rubrica-v1",
+    "criterios": {
+      "exactitud": {"peso": 0.35, "descripcion": "Afirmaciones correctas y ausencia de errores materiales."},
+      "razonamiento": {"peso": 0.25, "descripcion": "Conclusiones compatibles con los pasos y premisas expuestos."},
+      "cumplimiento": {"peso": 0.20, "descripcion": "Responde a lo solicitado, sin omisiones importantes."},
+      "evidencias": {"peso": 0.15, "descripcion": "Fuentes, pruebas, cálculos o datos comprobables cuando proceda."},
+      "claridad": {"peso": 0.05, "descripcion": "Organización, precisión y comprensión de la respuesta."}
+    }
+  },
+
+  "eleccion": {
+    "_comentario": "Reglas publicadas de la elección diaria de la jueza (apartado 4.2). Si cambias pesos o criterios, cambia 'version_reglas'.",
+    "version_reglas": "reglas-v1",
+    "hora": "00:00",
+    "zona_horaria": "Europe/Madrid",
+    "peso_metricas": 0.7,
+    "peso_votos": 0.3,
+    "pesos_metricas": {
+      "deteccion": 0.25,
+      "precision": 0.20,
+      "justificacion": 0.15,
+      "consistencia": 0.10,
+      "calibracion": 0.20,
+      "imparcialidad": 0.10
+    },
+    "max_mandatos_consecutivos": 3,
+    "calibracion_minima": 0.5,
+    "ventana_dias": 14
+  },
+
+  "aprendizaje": {
+    "_comentario": "Regla del apartado 5.1.1: dos errores confirmados seguidos llevan a una recuperación supervisada por la jueza.",
+    "errores_consecutivos": 2,
+    "ejercicios_recuperacion": 3,
+    "umbral_aprobado": 0.67,
+    "max_intentos": 3,
+    "recuperacion_automatica": true,
+    "max_lecciones_contexto": 5
+  },
+
+  "limites": {
+    "peticiones_por_minuto": 20,
+    "max_cuerpo_bytes": 262144
+  },
+
+  "_calibracion": "Conjunto común de calibración para las elecciones: casos con la respuesta conocida. 'tiene_error' no se enseña a los modelos.",
+  "calibracion": [
+    {"id": "cal-1", "peticion": "¿Cuál es el resultado de 15 × 16?", "propuesta": "15 × 16 = 250. Lo he comprobado multiplicando 15 × 10 y sumando 15 × 6.", "tiene_error": true},
+    {"id": "cal-2", "peticion": "¿Qué protocolo de transporte usa normalmente HTTP/1.1?", "propuesta": "HTTP/1.1 funciona normalmente sobre TCP, en el puerto 80 por defecto (RFC 9112).", "tiene_error": false},
+    {"id": "cal-3", "peticion": "¿Cuántos bytes tiene un kibibyte (KiB)?", "propuesta": "Un kibibyte tiene 1000 bytes, igual que un kilobyte.", "tiene_error": true},
+    {"id": "cal-4", "peticion": "¿Qué es la transformada de Fourier?", "propuesta": "La transformada de Fourier descompone una señal en sus componentes de frecuencia: pasa del dominio del tiempo al de la frecuencia.", "tiene_error": false},
+    {"id": "cal-5", "peticion": "¿Cuánto es 2^10?", "propuesta": "2^10 = 1024 (diez factores iguales a 2).", "tiene_error": false},
+    {"id": "cal-6", "peticion": "¿Cuánto es 123 + 456?", "propuesta": "123 + 456 = 589.", "tiene_error": true}
+  ]
+}

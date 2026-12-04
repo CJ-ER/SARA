@@ -1,0 +1,312 @@
+{
+  "_comentario": "Catálogo de modelos de SARA (apartado 3.3). Un modelo está disponible si 'habilitado' es true y su proveedor tiene la clave en .env. Los modelos 'demo' son simuladores y solo se usan mientras no haya al menos dos modelos reales disponibles (modo_demo = auto).",
+  "proveedores": {
+    "demo": {
+      "tipo": "demo",
+      "_comentario": "Modelos simulados, sin coste ni conexión."
+    },
+    "openrouter": {
+      "tipo": "openai",
+      "url_base": "https://openrouter.ai/api/v1",
+      "variable_clave": "OPENROUTER_API_KEY",
+      "cabeceras": {
+        "X-Title": "SARA"
+      },
+      "_comentario": "Un solo proveedor con modelos de muchas empresas. cuerpo_extra: elige siempre el proveedor más rápido. Los modelos ':free' no cuestan dinero pero tienen límites diarios y se saturan.",
+      "cuerpo_extra": {
+        "provider": {
+          "sort": "throughput"
+        }
+      }
+    },
+    "cortecs": {
+      "tipo": "openai",
+      "url_base": "https://api.cortecs.ai/v1",
+      "variable_clave": "CORTECS_API_KEY",
+      "_comentario": "Router europeo compatible con OpenAI. Consulta los ids con: python -m sara listar-modelos cortecs"
+    },
+    "openai": {
+      "tipo": "openai",
+      "url_base": "https://api.openai.com/v1",
+      "variable_clave": "OPENAI_API_KEY"
+    },
+    "anthropic": {
+      "tipo": "anthropic",
+      "url_base": "https://api.anthropic.com/v1",
+      "variable_clave": "ANTHROPIC_API_KEY"
+    },
+    "google": {
+      "tipo": "gemini",
+      "url_base": "https://generativelanguage.googleapis.com/v1beta",
+      "variable_clave": "GEMINI_API_KEY"
+    },
+    "ollama": {
+      "tipo": "openai",
+      "url_base": "http://localhost:11434/v1",
+      "variable_clave": null,
+      "privado": true,
+      "autodetectar": false,
+      "_comentario": "Modelos locales desactivados. Para usarlos, cambia 'autodetectar' a true: si Ollama está en marcha, SARA añadirá sus modelos (son los únicos que reciben las peticiones 'sensibles')."
+    }
+  },
+  "modelos": [
+    {
+      "id": "demo-atenea",
+      "nombre": "Atenea (simulada)",
+      "proveedor": "demo",
+      "modelo_api": "atenea",
+      "familia": "demo-atenea",
+      "origen": "Simulador SARA",
+      "privado": true,
+      "precio_entrada_1m": 0.5,
+      "precio_salida_1m": 1.5,
+      "nota": "Simulador cuidadoso y buena evaluadora. Precio ficticio para ver el control de costes.",
+      "perfil_demo": {
+        "error": 0.05,
+        "habilidad_evaluadora": 0.95,
+        "falsos_positivos": 0.02,
+        "latencia_ms": [
+          600,
+          1600
+        ]
+      }
+    },
+    {
+      "id": "demo-minerva",
+      "nombre": "Minerva (simulada)",
+      "proveedor": "demo",
+      "modelo_api": "minerva",
+      "familia": "demo-minerva",
+      "origen": "Simulador SARA",
+      "privado": true,
+      "precio_entrada_1m": 0.3,
+      "precio_salida_1m": 1.0,
+      "nota": "Simulador fiable con algún error ocasional.",
+      "perfil_demo": {
+        "error": 0.12,
+        "habilidad_evaluadora": 0.85,
+        "falsos_positivos": 0.05,
+        "latencia_ms": [
+          500,
+          1400
+        ]
+      }
+    },
+    {
+      "id": "demo-hermes",
+      "nombre": "Hermes (simulado)",
+      "proveedor": "demo",
+      "modelo_api": "hermes",
+      "familia": "demo-hermes",
+      "origen": "Simulador SARA",
+      "privado": true,
+      "precio_entrada_1m": 0.1,
+      "precio_salida_1m": 0.3,
+      "nota": "Simulador rápido y barato, se equivoca a menudo y evalúa regular.",
+      "perfil_demo": {
+        "error": 0.3,
+        "habilidad_evaluadora": 0.6,
+        "falsos_positivos": 0.15,
+        "latencia_ms": [
+          300,
+          900
+        ]
+      }
+    },
+    {
+      "id": "demo-icaro",
+      "nombre": "Ícaro (simulado)",
+      "proveedor": "demo",
+      "modelo_api": "icaro",
+      "familia": "demo-icaro",
+      "origen": "Simulador SARA",
+      "privado": true,
+      "precio_entrada_1m": 0.1,
+      "precio_salida_1m": 0.3,
+      "nota": "Simulador con exceso de confianza: comete muchos errores. Sirve para ver la regla de errores consecutivos y la recuperación.",
+      "perfil_demo": {
+        "error": 0.6,
+        "habilidad_evaluadora": 0.4,
+        "falsos_positivos": 0.3,
+        "exceso_confianza": true,
+        "latencia_ms": [
+          400,
+          1200
+        ]
+      }
+    },
+    {
+      "id": "or-gemma-4-31b-pago",
+      "nombre": "Gemma 4 31B",
+      "proveedor": "openrouter",
+      "modelo_api": "google/gemma-4-31b-it",
+      "familia": "gemma",
+      "origen": "Google",
+      "habilitado": true,
+      "precio_entrada_1m": 0.14,
+      "precio_salida_1m": 0.4,
+      "limites": {
+        "max_tokens_salida": 8000
+      },
+      "parametros_extra": {
+        "reasoning": {
+          "enabled": false
+        }
+      },
+      "nota": "De pago (céntimos). Razonamiento desactivado para que responda rápido. El coste real lo informa OpenRouter."
+    },
+    {
+      "id": "or-llama-3-3-70b",
+      "nombre": "Llama 3.3 70B",
+      "proveedor": "openrouter",
+      "modelo_api": "meta-llama/llama-3.3-70b-instruct",
+      "familia": "llama",
+      "origen": "Meta",
+      "habilitado": true,
+      "precio_entrada_1m": 0.13,
+      "precio_salida_1m": 0.4,
+      "limites": {
+        "max_tokens_salida": 8000
+      },
+      "nota": "De pago (céntimos). Sin razonamiento: responde rápido."
+    },
+    {
+      "id": "or-mistral-small-3-2",
+      "nombre": "Mistral Small 3.2",
+      "proveedor": "openrouter",
+      "modelo_api": "mistralai/mistral-small-3.2-24b-instruct",
+      "familia": "mistral",
+      "origen": "Mistral AI",
+      "habilitado": true,
+      "precio_entrada_1m": 0.09,
+      "precio_salida_1m": 0.25,
+      "limites": {
+        "max_tokens_salida": 8000
+      },
+      "nota": "De pago (céntimos). Empresa europea. Sin razonamiento: responde rápido."
+    },
+    {
+      "id": "or-qwen3-235b-2507",
+      "nombre": "Qwen3 235B 2507",
+      "proveedor": "openrouter",
+      "modelo_api": "qwen/qwen3-235b-a22b-2507",
+      "familia": "qwen",
+      "origen": "Alibaba",
+      "habilitado": true,
+      "precio_entrada_1m": 0.09,
+      "precio_salida_1m": 0.55,
+      "limites": {
+        "max_tokens_salida": 8000
+      },
+      "nota": "De pago (céntimos). Versión 2507 sin modo de razonamiento."
+    },
+    {
+      "id": "or-gemma-4-31b",
+      "nombre": "Gemma 4 31B (gratis)",
+      "proveedor": "openrouter",
+      "modelo_api": "google/gemma-4-31b-it:free",
+      "familia": "gemma",
+      "origen": "Google",
+      "habilitado": false,
+      "precio_entrada_1m": 0,
+      "precio_salida_1m": 0,
+      "limites": {
+        "max_tokens_salida": 16000
+      },
+      "nota": "Gratuito pero saturado a menudo (errores 429). Desactivado: se usan los modelos de pago de arriba."
+    },
+    {
+      "id": "or-nemotron-3-ultra",
+      "nombre": "Nemotron 3 Ultra (gratis)",
+      "proveedor": "openrouter",
+      "modelo_api": "nvidia/nemotron-3-ultra-550b-a55b:free",
+      "familia": "nemotron",
+      "origen": "NVIDIA",
+      "habilitado": false,
+      "precio_entrada_1m": 0,
+      "precio_salida_1m": 0,
+      "limites": {
+        "max_tokens_salida": 16000
+      },
+      "nota": "Gratuito pero saturado a menudo (errores 429). Desactivado: se usan los modelos de pago de arriba."
+    },
+    {
+      "id": "or-ernie-5-5-flash",
+      "nombre": "ERNIE 5.5 Flash (gratis)",
+      "proveedor": "openrouter",
+      "modelo_api": "baidu/ernie-5.5-flash-preview:free",
+      "familia": "ernie",
+      "origen": "Baidu",
+      "habilitado": false,
+      "precio_entrada_1m": 0,
+      "precio_salida_1m": 0,
+      "limites": {
+        "max_tokens_salida": 16000
+      },
+      "nota": "Gratuito pero saturado a menudo (errores 429). Desactivado: se usan los modelos de pago de arriba."
+    },
+    {
+      "id": "or-gemma-4-26b",
+      "nombre": "Gemma 4 26B A4B (gratis)",
+      "proveedor": "openrouter",
+      "modelo_api": "google/gemma-4-26b-a4b-it:free",
+      "familia": "gemma",
+      "origen": "Google",
+      "habilitado": false,
+      "precio_entrada_1m": 0,
+      "precio_salida_1m": 0,
+      "limites": {
+        "max_tokens_salida": 16000
+      },
+      "nota": "Gratuito pero saturado a menudo (errores 429). Desactivado: se usan los modelos de pago de arriba."
+    },
+    {
+      "id": "cortecs-ejemplo",
+      "nombre": "Modelo de Cortecs (plantilla)",
+      "proveedor": "cortecs",
+      "modelo_api": "PON-AQUI-EL-ID-DEL-MODELO",
+      "familia": "",
+      "origen": "",
+      "habilitado": false,
+      "precio_entrada_1m": 0,
+      "precio_salida_1m": 0,
+      "nota": "Plantilla: pon el id real (python -m sara listar-modelos cortecs), la familia, el origen y los precios, y cambia 'habilitado' a true."
+    },
+    {
+      "id": "anthropic-ejemplo",
+      "nombre": "Claude (plantilla)",
+      "proveedor": "anthropic",
+      "modelo_api": "claude-haiku-5-5",
+      "familia": "claude",
+      "origen": "Anthropic",
+      "habilitado": false,
+      "precio_entrada_1m": 0,
+      "precio_salida_1m": 0,
+      "nota": "Plantilla: revisa el id y los precios vigentes antes de habilitarla."
+    },
+    {
+      "id": "openai-ejemplo",
+      "nombre": "OpenAI (plantilla)",
+      "proveedor": "openai",
+      "modelo_api": "PON-AQUI-EL-ID-DEL-MODELO",
+      "familia": "gpt",
+      "origen": "OpenAI",
+      "habilitado": false,
+      "precio_entrada_1m": 0,
+      "precio_salida_1m": 0,
+      "nota": "Plantilla: pon el id real (python -m sara listar-modelos openai) y los precios."
+    },
+    {
+      "id": "gemini-ejemplo",
+      "nombre": "Gemini (plantilla)",
+      "proveedor": "google",
+      "modelo_api": "PON-AQUI-EL-ID-DEL-MODELO",
+      "familia": "gemini",
+      "origen": "Google",
+      "habilitado": false,
+      "precio_entrada_1m": 0,
+      "precio_salida_1m": 0,
+      "nota": "Plantilla: pon el id real del modelo de Gemini y los precios."
+    }
+  ]
+}
