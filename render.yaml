@@ -1,0 +1,15 @@
+# Despliegue en Render (https://render.com) en modo público.
+# Cada usuario mete sus propias claves; aquí no se guarda ninguna.
+services:
+  - type: web
+    name: sara
+    runtime: docker
+    plan: free
+    envVars:
+      - key: SARA_PUBLICO        # activa el modo multiusuario (sin auditoría, claves por usuario)
+        value: "1"
+      - key: SARA_HOST
+        value: "0.0.0.0"
+      # Opcional: contraseña compartida para que el enlace no quede abierto a cualquiera.
+      # - key: SARA_TOKEN
+      #   value: "pon-aqui-una-contraseña-larga"

@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SARA</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <aside id="lateral" class="lateral" aria-label="Conversaciones y panel">
+    <div class="lateral-cab">
+      <a href="#" class="marca" data-nueva>
+        <img src="/static/favicon.svg" alt="" width="28" height="28">
+        <span>SARA</span>
+      </a>
+      <button type="button" class="icono solo-movil" id="cerrar-lateral" aria-label="Cerrar el menú">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+
+    <button type="button" class="nueva" data-nueva>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      Nueva pregunta
+    </button>
+    <button type="button" class="auditar" data-panel="servidores">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>
+      Auditar un servidor
+    </button>
+
+    <nav class="recientes" aria-labelledby="titulo-recientes">
+      <h2 id="titulo-recientes">Recientes</h2>
+      <ul id="lista-conversaciones"></ul>
+    </nav>
+
+    <div class="lateral-pie">
+      <div id="estado-jueza" class="estado-jueza"></div>
+      <nav class="panel-nav" aria-label="Panel de SARA">
+        <button type="button" data-panel="modelos">Modelos</button>
+        <button type="button" data-panel="elecciones">Jueza y elecciones</button>
+        <button type="button" data-panel="aprendizaje">Aprendizaje</button>
+        <button type="button" data-panel="sistema">Auditoría y costes</button>
+      </nav>
+      <span id="version" class="numero-version"></span>
+    </div>
+  </aside>
+  <div id="velo" class="velo" hidden></div>
+
+  <main id="principal" class="principal">
+    <header class="barra-movil">
+      <button type="button" class="icono" id="abrir-lateral" aria-label="Abrir el menú" aria-controls="lateral" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      <span class="barra-titulo">SARA</span>
+      <button type="button" class="icono" data-nueva aria-label="Nueva pregunta">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+    </header>
+
+    <div id="avisos-globales" class="avisos-globales"></div>
+
+    <section id="vista-chat" class="vista activa" aria-label="Chat">
+      <div id="desplazable" class="desplazable">
+        <div id="inicio" class="inicio">
+          <img src="/static/favicon.svg" alt="" class="sello" width="44" height="44">
+          <h1>¿Qué quieres preguntar?</h1>
+          <p class="subtitulo">Varias IA responderán por separado, se revisarán entre sí sin saber quién escribió qué y una jueza te dará la respuesta.</p>
+          <div id="hueco-inicio"></div>
+          <div id="ejemplos" class="ejemplos"></div>
+        </div>
+        <div id="hilo" class="hilo" hidden></div>
+      </div>
+      <div id="muelle" class="muelle"></div>
+    </section>
+
+    <section id="vista-panel" class="vista" aria-label="Panel">
+      <div class="panel">
+        <div id="contenido-servidores" class="panel-seccion" hidden></div>
+        <div id="contenido-modelos" class="panel-seccion" hidden></div>
+        <div id="contenido-elecciones" class="panel-seccion" hidden></div>
+        <div id="contenido-aprendizaje" class="panel-seccion" hidden></div>
+        <div id="contenido-sistema" class="panel-seccion" hidden></div>
+      </div>
+    </section>
+  </main>
+
+  <template id="plantilla-compositor">
+    <div class="caja-compositor">
+      <form id="compositor" class="compositor">
+        <label for="peticion" class="oculto">Tu pregunta</label>
+        <textarea id="peticion" rows="1" maxlength="20000" placeholder="Pregunta lo que quieras"></textarea>
+        <div id="opciones" class="opciones" hidden>
+          <fieldset>
+            <legend>Qué IA participan</legend>
+            <div id="lista-modelos-form" class="lista-checks"></div>
+          </fieldset>
+          <fieldset>
+            <legend>Privacidad</legend>
+            <label class="check"><input type="checkbox" id="sensible"> Pregunta sensible: usar solo modelos privados o locales</label>
+            <label class="campo">Guardar la conversación durante
+              <select id="retencion">
+                <option value="1">1 día</option>
+                <option value="7">7 días</option>
+                <option value="30" selected>30 días</option>
+                <option value="90">90 días</option>
+                <option value="365">1 año</option>
+              </select>
+            </label>
+          </fieldset>
+          <fieldset>
+            <legend>Control</legend>
+            <label class="campo">Gasto máximo por pregunta (USD)
+              <input type="number" id="presupuesto" step="0.01" min="0">
+            </label>
+            <label class="check"><input type="checkbox" id="alto-impacto"> Alto impacto: tendré que aprobar la respuesta</label>
+          </fieldset>
+        </div>
+        <div class="compositor-pie">
+          <button type="button" id="boton-opciones" class="boton-opciones" aria-expanded="false" aria-controls="opciones">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+            Opciones
+          </button>
+          <span id="resumen-opciones" class="resumen-opciones"></span>
+          <button type="submit" id="boton-enviar" class="enviar" aria-label="Enviar" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+          </button>
+        </div>
+      </form>
+      <p id="aviso-privacidad" class="aviso-privacidad"></p>
+      <p id="error-form" class="error-form" role="alert"></p>
+    </div>
+  </template>
+
+  <dialog id="dialogo-token">
+    <form method="dialog" id="form-token">
+      <h3>Token de acceso</h3>
+      <p>Este SARA está protegido. Escribe el token definido en <code>SARA_TOKEN</code> (o el de administración para acciones de gestión).</p>
+      <input type="password" id="campo-token" autocomplete="off">
+      <div class="acciones"><button type="submit" class="primario">Guardar</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dialogo-sesion">
+    <form id="form-sesion">
+      <h3>Configura tus IA</h3>
+      <p class="nota">SARA no guarda tus claves en el servidor: se quedan en <strong>este navegador</strong> y viajan cifradas (HTTPS) solo cuando preguntas. Pega la clave de los proveedores que uses. <strong>Con una sola clave de OpenRouter ya funciona.</strong></p>
+      <label class="campo ancho">Clave de OpenRouter <span class="nota">(da acceso a GPT, Claude, Gemini, Llama… con una sola clave)</span>
+        <input type="password" name="OPENROUTER_API_KEY" autocomplete="off" placeholder="sk-or-..."></label>
+      <details class="tarjeta">
+        <summary>Usar mis cuentas directas (OpenAI, Anthropic, Gemini) y elegir modelos</summary>
+        <label class="campo ancho">Clave de OpenAI<input type="password" name="OPENAI_API_KEY" autocomplete="off" placeholder="sk-..."></label>
+        <label class="campo ancho">Clave de Anthropic (Claude)<input type="password" name="ANTHROPIC_API_KEY" autocomplete="off" placeholder="sk-ant-..."></label>
+        <label class="campo ancho">Clave de Gemini<input type="password" name="GEMINI_API_KEY" autocomplete="off" placeholder="AIza..."></label>
+        <p class="nota">Para estas cuentas, añade qué modelos quieres usar (con OpenRouter no hace falta):</p>
+        <div id="sesion-modelos"></div>
+        <button type="button" class="secundario" id="sesion-add-modelo">+ Añadir modelo</button>
+      </details>
+      <div class="acciones ancho">
+        <button type="submit" class="primario">Guardar y empezar</button>
+        <button type="button" class="secundario" id="sesion-demo">Probar en modo demo</button>
+        <span id="error-sesion" class="error"></span>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

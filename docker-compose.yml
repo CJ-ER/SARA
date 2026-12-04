@@ -1,0 +1,20 @@
+# Uso:  docker compose up -d --build     →  http://127.0.0.1:8765
+# Necesita el archivo .env (cópialo de .env.example).
+services:
+  sara:
+    build: .
+    container_name: sara
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      SARA_HOST: "0.0.0.0"
+      # Solo porque el puerto se publica únicamente en 127.0.0.1 (línea "ports").
+      # Si lo abres a la red, borra esta línea y define SARA_TOKEN en el .env.
+      SARA_PERMITIR_SIN_TOKEN: "1"
+    ports:
+      - "127.0.0.1:8765:8765"
+    volumes:
+      - sara-datos:/app/data
+
+volumes:
+  sara-datos:
