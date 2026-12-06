@@ -1,0 +1,32 @@
+# SARA como PRODUCTO público (multiusuario) para tu propio servidor.
+#
+#   Arranque:   docker compose -f docker-compose.publico.yml up -d --build
+#   Ver estado: docker compose -f docker-compose.publico.yml ps
+#   Ver logs:   docker compose -f docker-compose.publico.yml logs -f
+#   Parar:      docker compose -f docker-compose.publico.yml down   (los datos NO se borran)
+#
+# Cada usuario mete SUS propias claves (se quedan en su navegador, nunca en el servidor).
+# Las conversaciones se guardan en el volumen "sara-datos", que sobrevive a reinicios,
+# reconstrucciones (--build) y reinicios del servidor. No se borra con "down".
+services:
+  sara:
+    build: .
+    container_name: sara-publico
+    restart: unless-stopped
+    environment:
+      SARA_PUBLICO: "1"            # modo multiusuario (sin auditoría; claves por usuario)
+      SARA_HOST: "0.0.0.0"
+      SARA_PUERTO: "8765"
+      # Contraseña compartida opcional para que el enlace no quede abierto a cualquiera.
+      # Si la pones, quita la línea SARA_PERMITIR_SIN_TOKEN de abajo.
+      # SARA_TOKEN: "pon-aqui-una-contraseña-larga"
+      SARA_PERMITIR_SIN_TOKEN: "1"
+    # Se publica solo en 127.0.0.1: Tailscale Funnel/Serve (o un proxy) lo expone hacia fuera.
+    # Así no abres el puerto directamente a la LAN ni a Internet.
+    ports:
+      - "127.0.0.1:8765:8765"
+    volumes:
+      - sara-datos:/app/data
+
+volumes:
+  sara-datos:
