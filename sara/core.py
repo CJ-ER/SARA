@@ -663,19 +663,25 @@ class Sara:
                 continue
             candidatos.append(mid)
 
-        if not self.elecciones.vigente():
-            self._fase(tid, "preparacion", "en_curso", "Primera petición del periodo: celebrando la elección de la jueza")
-        eleccion = await self.elecciones.asegurar()
-        juezas, avisos_jueza = self._juezas_para(eleccion, sensible)
-        if (not juezas and eleccion and eleccion.get("estado") == "completada" and not sensible
-                and len(candidatos) >= 2 and self.elecciones.reintento_permitido()):
-            # p. ej. se cambió el catálogo y la jueza del día ya no existe o está en pausa
-            self._fase(tid, "preparacion", "en_curso", "La jueza del periodo ya no está disponible: elección extraordinaria")
-            eleccion = await self.elecciones.reelegir_si_hace_falta(
-                lambda e: bool(self._juezas_para(e, sensible)[0]),
-                "La jueza y la suplente del periodo ya no estaban disponibles")
+        if self.cfg["publico"]:
+            # Multiusuario: no hay elección diaria global (sería de otro usuario o de la demo).
+            # La jueza se elige entre los propios modelos del usuario, rotando por tarea.
+            eleccion = None
+            juezas = [candidatos[sum(map(ord, tid)) % len(candidatos)]] if candidatos else []
+        else:
+            if not self.elecciones.vigente():
+                self._fase(tid, "preparacion", "en_curso", "Primera petición del periodo: celebrando la elección de la jueza")
+            eleccion = await self.elecciones.asegurar()
             juezas, avisos_jueza = self._juezas_para(eleccion, sensible)
-        avisos += avisos_jueza
+            if (not juezas and eleccion and eleccion.get("estado") == "completada" and not sensible
+                    and len(candidatos) >= 2 and self.elecciones.reintento_permitido()):
+                # p. ej. se cambió el catálogo y la jueza del día ya no existe o está en pausa
+                self._fase(tid, "preparacion", "en_curso", "La jueza del periodo ya no está disponible: elección extraordinaria")
+                eleccion = await self.elecciones.reelegir_si_hace_falta(
+                    lambda e: bool(self._juezas_para(e, sensible)[0]),
+                    "La jueza y la suplente del periodo ya no estaban disponibles")
+                juezas, avisos_jueza = self._juezas_para(eleccion, sensible)
+            avisos += avisos_jueza
         jueza_id = juezas[0] if juezas else None
         if jueza_id and not self.cfg["tareas"].get("jueza_tambien_trabaja"):
             trabajadoras = [m for m in candidatos if m != jueza_id]
