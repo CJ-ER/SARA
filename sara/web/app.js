@@ -234,7 +234,11 @@ async function cargarEstado() {
     aplicarModoPublico(e);
     $("#version").textContent = "Versión " + e.version;
     let html;
-    if (e.jueza) html = `<p>Jueza de hoy: <strong>${h(e.jueza.nombre)}</strong></p>`;
+    if (e.jueza_rota) {
+      if (e.jueza) html = `<p>Jueza (última consulta): <strong>${h(e.jueza.nombre)}</strong></p>`;
+      else html = `<p>La jueza rota entre tus IA en cada consulta</p>`;
+    }
+    else if (e.jueza) html = `<p>Jueza de hoy: <strong>${h(e.jueza.nombre)}</strong></p>`;
     else if (e.eleccion_fallida) html = `<p><button type="button" class="enlace-aviso" data-panel="elecciones" title="${h(e.eleccion_fallida.motivo || "")}">Sin jueza: la elección falló</button></p>`;
     else html = "<p>Sin jueza elegida todavía</p>";
     html += `<p>${e.modelos_disponibles} ${e.modelos_disponibles === 1 ? "modelo disponible" : "modelos disponibles"}</p>`;

@@ -95,10 +95,24 @@ class Aplicacion:
     def salud(self, **_):
         return {"ok": True, "version": __version__}
 
-    def estado(self, **_):
+    def estado(self, cliente=None, **_):
         s = self.s
-        vigente = s.elecciones.vigente()
         demo = s.reg.modo_demo_activo()
+        if s.cfg["publico"]:
+            # No hay elección global: la jueza rota entre los modelos del usuario en cada consulta.
+            # Mostramos la que actuó en su última tarea (si ya hay alguna).
+            jueza = None
+            for t in s.listar_tareas(20, cliente=cliente):
+                if t.get("jueza"):
+                    jueza = {"nombre": t["jueza"], "rota": True}
+                    break
+            eleccion_fallida = None
+        else:
+            vigente = s.elecciones.vigente()
+            jueza = ({"id": vigente["jueza_id"], "nombre": s.nombre(vigente["jueza_id"]),
+                      "suplente": s.nombre(vigente["suplente_id"])} if vigente else None)
+            eleccion_fallida = (lambda f: {"motivo": f.get("motivo"), "creada_en": f.get("creada_en")} if f else None)(
+                s.elecciones.ultima_fallida())
         return {
             "version": __version__,
             "publico": s.cfg["publico"],
@@ -106,10 +120,9 @@ class Aplicacion:
             "motivo_demo": s.reg.motivo_demo(),
             "requiere_token": s.seguridad.requiere_token,
             "periodo": s.elecciones.periodo_actual(),
-            "jueza": {"id": vigente["jueza_id"], "nombre": s.nombre(vigente["jueza_id"]),
-                      "suplente": s.nombre(vigente["suplente_id"])} if vigente else None,
-            "eleccion_fallida": (lambda f: {"motivo": f.get("motivo"), "creada_en": f.get("creada_en")} if f else None)(
-                s.elecciones.ultima_fallida()),
+            "jueza": jueza,
+            "jueza_rota": s.cfg["publico"],
+            "eleccion_fallida": eleccion_fallida,
             "modelos_disponibles": len(s.reg.disponibles()),
             "ejemplos": EJEMPLOS if demo else [],
             "limites": {"max_caracteres_peticion": s.cfg["tareas"]["max_caracteres_peticion"],
