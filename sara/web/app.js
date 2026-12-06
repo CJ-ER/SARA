@@ -667,6 +667,7 @@ const CARGAS_PANEL = { servidores: () => cargarServidores(), modelos: () => carg
 
 function abrirPanel(nombre) {
   if (!CARGAS_PANEL[nombre]) return;
+  if (document.body.classList.contains("publico") && PANELES_OCULTOS_PUBLICO.includes(nombre)) return;
   Estado.panel = nombre;
   clearTimeout(Estado.sondeo);
   $("#vista-chat").classList.remove("activa");
@@ -1018,6 +1019,7 @@ async function accionServidor(el, d) {
 
 
 /* ------------------------------------------------------------ modo público (cada usuario con sus IA) */
+const PANELES_OCULTOS_PUBLICO = ["elecciones", "aprendizaje", "sistema"];  // elección, aprendizaje y registro/costes son globales: no aplican por usuario
 function aplicarModoPublico(e) {
   if (!e || !e.publico) return;
   document.body.classList.add("publico");
@@ -1027,6 +1029,12 @@ function aplicarModoPublico(e) {
     bot.dataset.sesion = "1";
     bot.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V7a5 5 0 0 1 10 0v4"/><rect x="5" y="11" width="14" height="10" rx="2"/></svg> Mis IA y claves';
   }
+  PANELES_OCULTOS_PUBLICO.forEach(p => {
+    const b = document.querySelector(`.panel-nav [data-panel="${p}"]`);
+    if (b) b.hidden = true;
+  });
+  const act = document.querySelector(".panel-nav button.activa");
+  if (act && PANELES_OCULTOS_PUBLICO.includes(act.dataset.panel)) cerrarPanel();
   if (!Estado.sesion || !Estado.sesion.configurado) abrirSesion();
 }
 
