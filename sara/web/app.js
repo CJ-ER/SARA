@@ -30,6 +30,8 @@ function guardarToken(t) {
   try { localStorage.setItem("sara_token", t); } catch (e) { /* sin almacenamiento */ }
 }
 const VAR_PROV = { openrouter: "OPENROUTER_API_KEY", openai: "OPENAI_API_KEY", anthropic: "ANTHROPIC_API_KEY", google: "GEMINI_API_KEY" };
+const FALLO_CLAVE = { autenticacion: "clave inválida", cuota: "sin crédito o cuota agotada", invalida: "configuración inválida",
+  no_disponible: "modelo no disponible", timeout: "tardó demasiado en responder", error: "no respondió" };
 function b64(txt) { return btoa(unescape(encodeURIComponent(txt))); }
 function leerSesion() {
   try { return JSON.parse(localStorage.getItem("sara_sesion") || "null"); } catch (e) { return null; }
@@ -475,6 +477,7 @@ function pintarCuerpo(exp) {
   } else {
     html += `<div class="respuesta md">${t.contenido_eliminado
       ? '<p class="eliminado">Contenido eliminado por la política de retención.</p>' : md(t.respuesta_final)}</div>`;
+    html += avisoClavesFallidas(exp);
     html += pintarRecibo(exp);
     html += pintarArreglosPanel(exp);
     if (t.estado === "pendiente_revision_humana") html += pintarRevisionHumana(t);
@@ -507,6 +510,16 @@ function pintarTrabajando(t) {
       <span class="trabajando-texto">${h(texto)}</span>
       <span class="paso">Paso ${paso} de ${fases.length || 8}</span>
     </div>`;
+}
+
+function avisoClavesFallidas(exp) {
+  if (!(Estado.info && Estado.info.publico)) return "";
+  const fallos = (exp.propuestas || []).filter(p => p.version === 1 && ["autenticacion", "cuota", "invalida"].includes(p.estado));
+  const oks = (exp.propuestas || []).filter(p => p.version === 1 && p.estado === "ok").length;
+  if (!fallos.length || oks) return "";
+  const tipos = [...new Set(fallos.map(p => FALLO_CLAVE[p.estado] || p.estado))].join(", ");
+  return `<div class="aviso-global"><strong>Tus IA no respondieron (${h(tipos)}).</strong> Revisa tu clave o tu crédito. ` +
+    `<button type="button" class="enlace-aviso" data-sesion="1">Revisar mis claves</button></div>`;
 }
 
 function pintarRecibo(exp) {
@@ -1061,6 +1074,11 @@ function recogerSesion() {
   return { claves, modelos };
 }
 
+function cerrarSesionYrecargar() {
+  $("#dialogo-sesion").close();
+  return Promise.all([cargarEstado(), cargarModelosFormulario(), cargarLista()]);
+}
+
 async function guardarSesionDesdeForm(demo) {
   const cliente = (Estado.sesion && Estado.sesion.cliente) || nuevoCliente();
   const base = demo ? { claves: {}, modelos: [] } : recogerSesion();
@@ -1069,8 +1087,26 @@ async function guardarSesionDesdeForm(demo) {
     return;
   }
   guardarSesion({ cliente, configurado: true, ...base });
-  $("#dialogo-sesion").close();
-  await Promise.all([cargarEstado(), cargarModelosFormulario(), cargarLista()]);
+  if (demo) { await cerrarSesionYrecargar(); return; }
+  // Comprobar que las claves funcionan antes de empezar
+  $("#error-sesion").textContent = "Comprobando tus claves…";
+  let r;
+  try {
+    r = await api("/api/validar-claves", { metodo: "POST" });
+  } catch (e) { await cerrarSesionYrecargar(); return; }   // si la comprobación falla, no bloquear
+  if (!r.modelos_reales) {
+    $("#error-sesion").textContent = "No hay modelos listos. Pon una clave de OpenRouter o añade un modelo con su clave.";
+    return;
+  }
+  const malos = Object.entries(r.proveedores || {}).filter(([, v]) => v !== "ok");
+  if (malos.length) {
+    const detalle = malos.map(([k, v]) => `${k}: ${FALLO_CLAVE[v] || v}`).join("; ");
+    $("#error-sesion").innerHTML = `⚠️ ${h(detalle)}. <button type="button" class="secundario pequeno" id="sesion-forzar">Guardar igualmente</button>`;
+    $("#sesion-forzar").addEventListener("click", cerrarSesionYrecargar);
+    return;
+  }
+  $("#error-sesion").textContent = "✓ Claves correctas.";
+  await cerrarSesionYrecargar();
 }
 
 /* ------------------------------------------------------------ eventos */
@@ -1169,7 +1205,16 @@ window.addEventListener("hashchange", rutaDesdeHash);
   Estado.cajaCompositor = $("#plantilla-compositor").content.firstElementChild.cloneNode(true);
   colocarCompositor();
   conectarCompositor();
-  await Promise.all([cargarEstado(), cargarModelosFormulario(), cargarLista()]);
+  const aviso = document.createElement("div");
+  aviso.className = "aviso-conexion";
+  aviso.textContent = "Conectando con SARA…";
+  document.body.appendChild(aviso);
+  const lento = setTimeout(() => { aviso.textContent = "El servidor estaba en reposo; despertando (puede tardar ~30–60 s)…"; }, 4000);
+  try {
+    await Promise.all([cargarEstado(), cargarModelosFormulario(), cargarLista()]);
+  } finally {
+    clearTimeout(lento); aviso.remove();
+  }
   await rutaDesdeHash();
   if (!Estado.conversacion && !Estado.panel) $("#peticion").focus();
   setInterval(cargarEstado, 20000);

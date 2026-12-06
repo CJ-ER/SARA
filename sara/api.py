@@ -69,6 +69,7 @@ class Aplicacion:
             Ruta("GET", "/api/tareas/{tid}", self.tarea),
             Ruta("GET", "/api/tareas/{tid}/evidencias", self.evidencias),
             Ruta("GET", "/api/tareas/{tid}/arreglos", self.arreglos),
+            Ruta("POST", "/api/validar-claves", self.validar_claves),
             Ruta("POST", "/api/tareas/{tid}/plan-arreglos", self.plan_arreglos, admin=True),
             Ruta("POST", "/api/tareas/{tid}/aplicar-arreglos", self.aplicar_arreglos, admin=True),
             Ruta("POST", "/api/tareas/{tid}/descartar-arreglo", self.descartar_arreglo, admin=True),
@@ -150,6 +151,11 @@ class Aplicacion:
         if self.s.tarea(tid) is None:
             raise KeyError(tid)
         return {"evidencias": self.s.evidencias(tid)}
+
+    def validar_claves(self, **_):
+        if not self._publico:
+            return {"proveedores": {}, "modelos_reales": 0}
+        return self.s.validar_claves()
 
     def arreglos(self, tid, **_):
         if self.s.tarea(tid) is None:

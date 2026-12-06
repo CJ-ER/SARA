@@ -34,7 +34,7 @@ from .learning import Aprendizaje
 from .logs import evento, log
 from .memory import Memoria
 from .metrics import Metricas
-from .providers import Registro
+from .providers import ErrorProveedor, Registro
 from .providers.registry import USUARIO
 from .security import Seguridad
 from .util import ahora_iso, ahora_utc, extraer_json, nuevo_id, recortar, sha256
@@ -496,6 +496,25 @@ class Sara:
 
     def _marcar_arreglo(self, aid: str, estado: str, **datos) -> None:
         self.bd.actualizar("arreglos", aid, {"estado": estado, "aplicado_en": ahora_iso(), **datos})
+
+    def validar_claves(self) -> dict:
+        """Comprueba, con una llamada mínima, que las claves del usuario funcionan (modo público)."""
+        disponibles = self.reg.disponibles()
+        reales = [m for m in disponibles if m.proveedor != "demo"]
+        opts = {**workers.opciones(self, "trabajadora"), "max_tokens": 4}
+        resultados, vistos = {}, set()
+        for m in reales:
+            if m.proveedor in vistos:
+                continue
+            vistos.add(m.proveedor)
+            try:
+                self.reg.proveedor(m.proveedor).llamar(m, "ping", {}, opts)
+                resultados[m.proveedor] = "ok"
+            except ErrorProveedor as e:
+                resultados[m.proveedor] = e.tipo
+            except Exception:
+                resultados[m.proveedor] = "error"
+        return {"proveedores": resultados, "modelos_reales": len(reales), "demo": len(disponibles) - len(reales)}
 
     def entrada_modelos(self, t: dict) -> tuple[str, dict | None]:
         """Texto que reciben los modelos: la pregunta y, si sigue una conversación, los intercambios previos.
