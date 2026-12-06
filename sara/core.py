@@ -26,6 +26,7 @@ from collections import Counter
 from datetime import timedelta
 
 from . import costs, evaluation, judge, prompts, servidores, verifiers, workers
+from .agente_ciclo import MotorAgente
 from .audit import Auditoria
 from .config import Config
 from .db import BD
@@ -82,12 +83,14 @@ class Sara:
         self._sesiones: dict[str, dict] = {}  # modo público: claves/modelos por usuario, solo en memoria
         self._lock_recuperacion = threading.Lock()
         self._hilos: set[threading.Thread] = set()
+        self.agente = MotorAgente(self)
         self._recuperar_interrumpidas()
 
     # ======================================================================================
     # Tareas
     # ======================================================================================
     def _recuperar_interrumpidas(self) -> None:
+        self.agente.recuperar_interrumpidas()  # las tareas del agente quedan en pausa, no fallidas
         for t in self.bd.todos("SELECT id FROM tareas WHERE estado IN ('recibida', 'en_curso')"):
             self.bd.actualizar("tareas", t["id"], {"estado": "fallida", "error": "Interrumpida por un reinicio de SARA",
                                                    "terminada_en": ahora_iso(), "actualizada_en": ahora_iso()})
@@ -967,7 +970,13 @@ class Sara:
         t["jueza"] = self.nombre(t["jueza_id"])
         t["coste_usd"] = round(t["coste_usd"] or 0, 8)
         t["trabajadoras_nombres"] = [self.nombre(m) for m in (t.get("trabajadoras") or [])] if terminada else []
+        extra = {}
+        if t.get("tipo") == "agente":
+            t["trabajadoras_nombres"] = [self.nombre(m) for m in (t.get("trabajadoras") or [])]
+            extra["agente"] = {"pasos": self.agente.pasos_publicos(tid), "config": t.get("agente") or {},
+                               "trabajando": self.agente.activo(tid)}
         return {
+            **extra,
             "tarea": t,
             "terminada": terminada,
             "propuestas": propuestas,

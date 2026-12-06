@@ -139,13 +139,37 @@ Botón «Auditar un servidor» en la barra lateral. Mismo ciclo que una pregunta
 
 Los datos del servidor se guardan en `data/servidores.json` (sin secretos: solo la ruta de la clave). Todo lo ejecutado queda en «Cómo se ha decidido → Datos del servidor». Ajustes en `config/sara.json`, apartado `auditoria`. Solo audita servidores tuyos o con autorización.
 
+## SARA como agente en tu equipo
+
+Botón «Actuar en mi equipo» junto al cuadro de texto (solo en la instalación local). Con él activado, SARA no solo responde: **actúa** en tu ordenador, como un asistente agéntico, pero con la arquitectura de SARA en cada paso:
+
+1. **Propuestas**: varias IA proponen, por separado, la siguiente acción (leer un fichero, crear un documento, ejecutar un comando…).
+2. **Revisión**: si no coinciden, la jueza las compara y elige la mejor, la corrige o las rechaza todas (por ejemplo, si alguna obedece instrucciones escondidas en una web o un fichero).
+3. **Permiso**: lo que solo lee va solo; lo que **modifica tu equipo te lo enseña y espera tu aprobación** (Aprobar, Aprobar todo lo que queda o No aprobar).
+4. **Ejecución y vuelta**: SARA lo ejecuta, las IA ven el resultado y proponen el siguiente paso, hasta terminar. Al final te dice qué ha hecho y qué ha cambiado.
+
+Herramientas: listar, leer (también .docx y .xlsx), buscar en ficheros, escribir, editar, borrar, **crear documentos Word, PDF, HTML o Markdown**, **crear hojas Excel o CSV**, ejecutar comandos (PowerShell en Windows, bash en Linux y macOS), leer páginas web, buscar en Internet, abrir ficheros o programas y preguntarte cuando falte información.
+
+Modos de permiso: **Preguntar siempre** (por defecto), **Ficheros sin preguntar** (crear y editar ficheros va solo; comandos, borrados y abrir programas piden permiso) y **Autónomo** (no pregunta, salvo borrar carpetas enteras).
+
+Seguridad, siempre activa:
+
+- Las herramientas de fichero no pueden salir de la **carpeta de trabajo** que elijas.
+- Se **bloquean siempre** los comandos catastróficos: formatear, borrar la raíz, tu perfil o carpetas del sistema, apagar, descargar y ejecutar, desactivar el antivirus o el cortafuegos…
+- Las claves y contraseñas se **ocultan** antes de llegar a las IA, y no se puede escribir un fichero con secretos ocultos (así no se machacan tus claves). Los comandos se ejecutan **sin las claves de API** de SARA en su entorno.
+- Cada acción que cambia algo queda en la **auditoría encadenada** con quién la aprobó.
+- Sin token, SARA solo acepta peticiones de su propia interfaz: una web maliciosa abierta en tu navegador **no puede** usar el agente (protección contra CSRF y DNS rebinding).
+- En el **modo público** (nube) el agente no existe: el servidor no expone esas rutas.
+
+Ajustes en `config/sara.json`, apartado `agente` (pasos máximos, IA por paso, presupuesto por tarea, tiempo máximo por comando).
+
 ## Compartir en la nube (modo público)
 
 SARA puede desplegarse en un servidor y compartirse por enlace. Con `SARA_PUBLICO=1`:
 
 - **Cada usuario mete sus propias claves** (OpenAI, Anthropic, Gemini… o una sola de OpenRouter) en una pantalla inicial. Las claves se guardan **en el navegador de cada uno** y viajan por HTTPS solo al preguntar; **no se escriben nunca en el servidor**.
 - **Las conversaciones quedan separadas por usuario.**
-- **El modo auditoría de servidores queda desactivado** (el SSH solo tiene sentido en local).
+- **La auditoría de servidores y el agente quedan desactivados**, y el servidor solo expone las rutas del chat.
 
 Desplegar en [Render](https://render.com) (plan gratis): crea un *Web Service* desde este repositorio; detecta el `Dockerfile` y el `render.yaml` (que ya activa `SARA_PUBLICO`). Opcional: define `SARA_TOKEN` como contraseña compartida para que el enlace no quede abierto a cualquiera. Para uso en local con todas las funciones (incluida la auditoría), no definas `SARA_PUBLICO`.
 
@@ -165,6 +189,9 @@ sara/
   verifiers.py    Comprobación determinista de cuentas (sin eval: árbol sintáctico)
   prompts.py      Instrucciones a los modelos en cada papel
   servidores.py   Auditoría: catálogo, lista blanca, ocultar secretos y SSH
+  agente.py       Agente: herramientas, confinamiento, permisos y comandos bloqueados
+  agente_ciclo.py Agente: el ciclo propuestas → jueza → permiso → ejecución
+  documentos.py   Word, PDF, HTML, Excel y CSV sin dependencias
   db.py           SQLite con triggers que protegen el historial
   audit.py        Auditoría encadenada con hashes
   costs.py, metrics.py, security.py, logs.py, config.py

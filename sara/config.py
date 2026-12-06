@@ -48,6 +48,17 @@ DEFECTOS: dict[str, Any] = {
         "timeout_s": 480,
         "presupuesto_usd": 1.5,
     },
+    "agente": {
+        "max_pasos": 30,
+        "max_trabajadoras": 3,
+        "max_tokens_paso": 8000,
+        "max_tokens_jueza": 8000,
+        "max_caracteres_resultado": 6000,
+        "max_caracteres_historial": 45000,
+        "timeout_comando_s": 120,
+        "presupuesto_usd": 0.5,
+        "modo_defecto": "preguntar",
+    },
     "rubrica": {
         "version": "rubrica-v1",
         "criterios": {

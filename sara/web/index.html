@@ -90,6 +90,18 @@
       <form id="compositor" class="compositor">
         <label for="peticion" class="oculto">Tu pregunta</label>
         <textarea id="peticion" rows="1" maxlength="20000" placeholder="Pregunta lo que quieras"></textarea>
+        <div id="barra-agente" class="barra-agente" hidden>
+          <label class="campo">Carpeta donde trabaja
+            <input type="text" id="agente-carpeta" spellcheck="false" autocomplete="off">
+          </label>
+          <label class="campo">Permisos
+            <select id="agente-modo">
+              <option value="preguntar">Preguntar siempre</option>
+              <option value="ficheros">Ficheros sin preguntar</option>
+              <option value="autonomo">Autónomo</option>
+            </select>
+          </label>
+        </div>
         <div id="opciones" class="opciones" hidden>
           <fieldset>
             <legend>Qué IA participan</legend>
@@ -117,6 +129,11 @@
           </fieldset>
         </div>
         <div class="compositor-pie">
+          <button type="button" id="boton-agente" class="boton-opciones boton-agente" aria-pressed="false" hidden
+                  title="SARA actúa en tu equipo: crea documentos, edita ficheros y ejecuta comandos">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M7 9l3 2.5L7 14M12 14h5"/></svg>
+            <span class="texto-largo">Actuar en mi equipo</span><span class="texto-corto">Agente</span>
+          </button>
           <button type="button" id="boton-opciones" class="boton-opciones" aria-expanded="false" aria-controls="opciones">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
             Opciones

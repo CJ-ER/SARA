@@ -18,8 +18,12 @@ const Estado = {
   panel: null,
   cajaCompositor: null,
   sesion: leerSesion(),
+  agente: leerAgente(),       // interruptor «Actuar en mi equipo»: {activo, carpeta, modo}
+  agenteDisponible: false,
+  entornoAgente: null,
 };
 const EN_MARCHA = new Set(["recibida", "en_curso"]);
+const ESPERA_AGENTE = new Set(["esperando_aprobacion", "esperando_respuesta", "pausada"]);
 
 /* ---------------------------------------------------------------- utilidades */
 function leerToken() {
@@ -39,6 +43,13 @@ function leerSesion() {
 function guardarSesion(ses) {
   Estado.sesion = ses;
   try { localStorage.setItem("sara_sesion", JSON.stringify(ses)); } catch (e) { /* sin almacenamiento */ }
+}
+function leerAgente() {
+  try { return Object.assign({ activo: false, carpeta: "", modo: "preguntar" }, JSON.parse(localStorage.getItem("sara_agente") || "{}")); }
+  catch (e) { return { activo: false, carpeta: "", modo: "preguntar" }; }
+}
+function guardarAgente() {
+  try { localStorage.setItem("sara_agente", JSON.stringify(Estado.agente)); } catch (e) { /* sin almacenamiento */ }
 }
 function nuevoCliente() { return "c_" + Math.random().toString(36).slice(2) + Date.now().toString(36); }
 function h(valor) {
@@ -232,6 +243,7 @@ async function cargarEstado() {
     const e = await api("/api/estado");
     Estado.info = e;
     aplicarModoPublico(e);
+    prepararAgente(e);
     $("#version").textContent = "Versión " + e.version;
     let html;
     if (e.jueza_rota) {
@@ -298,6 +310,13 @@ function actualizarOpciones() {
   if (activos && marcados.length < activos) resumen.push(`${marcados.length} de ${activos} IA`);
   if ($("#alto-impacto").checked) resumen.push("Alto impacto");
   $("#resumen-opciones").textContent = resumen.join(", ");
+  if (agenteActivo()) {
+    const modo = $("#agente-modo").value;
+    $("#aviso-privacidad").textContent = modo === "autonomo"
+      ? "Modo autónomo: SARA actuará en tu equipo sin preguntar (lo peligroso sigue bloqueado)."
+      : modo === "ficheros" ? "SARA creará y editará ficheros en esa carpeta sin preguntar; comandos, borrados y abrir programas te los pedirá antes."
+      : "SARA te enseñará cada cambio en tu equipo y esperará a que lo apruebes.";
+  }
 }
 
 /* ------------------------------------------------------------ conversaciones */
@@ -316,6 +335,7 @@ function conversaciones() {
       titulo: raiz.contenido_eliminado ? "Contenido eliminado" : raiz.peticion,
       ultima: orden[orden.length - 1].creada_en,
       trabajando: orden.some(t => EN_MARCHA.has(t.estado)),
+      espera: orden.some(t => ESPERA_AGENTE.has(t.estado)),
     };
   }).sort((a, b) => b.ultima.localeCompare(a.ultima));
 }
@@ -333,7 +353,8 @@ function pintarLista() {
   $("#lista-conversaciones").innerHTML = convs.length ? convs.map(c => {
     const activa = c.id === Estado.conversacion && !Estado.panel;
     return `<li><button type="button" class="conv${activa ? " activa" : ""}" data-conv="${h(c.id)}" title="${h(c.titulo)}"${activa ? ' aria-current="true"' : ""}>
-      <span class="conv-titulo">${h(c.titulo)}</span>${c.trabajando ? '<span class="punto" title="SARA está trabajando"></span>' : ""}</button></li>`;
+      <span class="conv-titulo">${h(c.titulo)}</span>${c.espera ? '<span class="punto espera" title="Espera tu aprobación o respuesta"></span>'
+        : c.trabajando ? '<span class="punto" title="SARA está trabajando"></span>' : ""}</button></li>`;
   }).join("") : '<li class="sin-conversaciones">Tus preguntas aparecerán aquí.</li>';
 }
 
@@ -376,6 +397,14 @@ async function abrirConversacion(id, { foco = null } = {}) {
     }
   }
   await Promise.all(ids.map(cargarTurno));
+  const ultima = Estado.expedientes[ids[ids.length - 1]];
+  if (ultima && ultima.tarea.tipo === "agente" && Estado.agenteDisponible) {
+    const conf = (ultima.agente || {}).config || {};
+    Estado.agente = { activo: true, carpeta: conf.carpeta || Estado.agente.carpeta, modo: conf.modo || Estado.agente.modo };
+    $("#agente-carpeta").value = Estado.agente.carpeta;
+    guardarAgente();
+    pintarCompositorAgente();
+  }
   if (foco && foco !== ids[ids.length - 1]) {
     const el = document.getElementById("turno-" + foco);
     if (el) el.scrollIntoView({ block: "start" });
@@ -429,8 +458,10 @@ function conversacionOcupada() {
 
 function programarSondeo() {
   clearTimeout(Estado.sondeo);
-  const pendientes = turnosEnPantalla().filter(e => !e.terminada).map(e => e.tarea.id);
+  const enPantalla = turnosEnPantalla().filter(e => !e.terminada);
+  const pendientes = enPantalla.map(e => e.tarea.id);
   if (!pendientes.length) return;
+  const soloEsperan = enPantalla.every(e => ESPERA_AGENTE.has(e.tarea.estado));
   Estado.sondeo = setTimeout(async () => {
     const caja = $("#desplazable");
     const alFinal = caja.scrollHeight - caja.scrollTop - caja.clientHeight < 160;
@@ -443,7 +474,7 @@ function programarSondeo() {
     }
     actualizarBotonEnviar();
     programarSondeo();
-  }, 1200);
+  }, soloEsperan ? 4000 : 1200);
 }
 
 /* ------------------------------------------------------------ turnos */
@@ -474,6 +505,7 @@ function pintarTurno(exp) {
 
 function pintarCuerpo(exp) {
   const t = exp.tarea;
+  if (t.tipo === "agente") return pintarCuerpoAgente(exp);
   if (!exp.terminada) return pintarTrabajando(t);
   let html = "";
   if (t.estado === "fallida") {
@@ -567,6 +599,7 @@ function rellenarDetalle(tid) {
 
 function pintarDetalle(exp) {
   const t = exp.tarea;
+  if (t.tipo === "agente") return pintarDetalleAgente(exp);
   const r = t.resolucion || {};
   const pestanas = t.tipo === "auditoria" ? [["datos", "Datos del servidor"], ["arreglos", "Arreglos"], ...SUBPESTANAS] : SUBPESTANAS;
   const sub = Estado.subpestanas[t.id] || (t.tipo === "auditoria" ? "datos" : "propuestas");
@@ -607,7 +640,10 @@ function actualizarBotonEnviar() {
   if (!b || !campo) return;
   const ocupada = conversacionOcupada();
   b.disabled = Estado.enviando || ocupada || !campo.value.trim();
-  campo.placeholder = ocupada ? "SARA está trabajando en la respuesta…"
+  const esperando = ocupada && turnosEnPantalla().some(e => !e.terminada && ESPERA_AGENTE.has(e.tarea.estado));
+  campo.placeholder = esperando ? "Aprueba o responde arriba para que el agente siga"
+    : ocupada ? "SARA está trabajando en la respuesta…"
+    : agenteActivo() ? (Estado.conversacion ? "Pídele el siguiente paso" : "Pídele algo que hacer en tu equipo, por ejemplo «hazme un informe en Word sobre…»")
     : Estado.conversacion ? "Escribe una pregunta de seguimiento" : "Pregunta lo que quieras";
 }
 
@@ -636,10 +672,17 @@ async function enviar(ev) {
     const turnos = turnosEnPantalla();
     cuerpo.conversacion = turnos.length ? turnos[turnos.length - 1].tarea.id : Estado.conversacion;
   }
+  const comoAgente = agenteActivo();
+  if (comoAgente) {
+    cuerpo.carpeta = $("#agente-carpeta").value.trim();
+    cuerpo.modo = $("#agente-modo").value;
+    delete cuerpo.retencion_dias;
+    delete cuerpo.alto_impacto;
+  }
   Estado.enviando = true;
   actualizarBotonEnviar();
   try {
-    const r = await api("/api/tareas", { metodo: "POST", cuerpo });
+    const r = await api(comoAgente ? "/api/agente" : "/api/tareas", { metodo: "POST", cuerpo });
     campo.value = "";
     ajustarAltura();
     if (r.duplicada) avisoTemporal("Esa misma pregunta ya estaba en marcha: te enseño su progreso.");
@@ -1132,6 +1175,8 @@ document.addEventListener("click", async ev => {
     else if (d.panel) abrirPanel(d.panel);
     else if (d.auditar || d.probar || d.editarServidor || d.eliminarServidor) await accionServidor(el, d);
     else if (d.planArreglos || d.replan || d.aplicar || d.aplicarUno || d.descartar) await accionArreglos(el, d);
+    else if (d.ag) await accionAgente(el, d);
+    else if (el.id === "boton-agente") alternarAgente();
     else if (d.sesion) abrirSesion();
     else if (d.ejemplo) { $("#peticion").value = d.ejemplo; ajustarAltura(); actualizarBotonEnviar(); $("#peticion").focus(); }
     else if (d.sub) {
@@ -1188,6 +1233,12 @@ document.addEventListener("toggle", ev => {
 
 document.addEventListener("change", ev => {
   if (ev.target.name === "modelo" || ["sensible", "alto-impacto"].includes(ev.target.id)) actualizarOpciones();
+  if (ev.target.id === "agente-modo" || ev.target.id === "agente-carpeta") {
+    Estado.agente.modo = $("#agente-modo").value;
+    Estado.agente.carpeta = $("#agente-carpeta").value.trim();
+    guardarAgente();
+    actualizarOpciones();
+  }
 });
 
 function conectarCompositor() {
@@ -1536,3 +1587,210 @@ async function cargarSistema() {
   } catch (err) { cont.innerHTML = `<p class="error">${h(err.message)}</p>`; }
 }
 
+
+/* ------------------------------------------------------------ modo agente */
+const MODOS_AGENTE = { preguntar: "te pregunta antes de cada cambio", ficheros: "ficheros sin preguntar, el resto con permiso",
+                       autonomo: "modo autónomo" };
+const ESTADO_PASO = {
+  ejecutada: ["Hecho", "ok"], fallida: ["Falló", "error"], pendiente: ["Espera tu decisión", "aviso"],
+  aprobada: ["Aprobado", "acento"], ejecutando: ["En marcha", "acento"], descartada: ["No aprobado", ""],
+  bloqueada: ["Bloqueado por seguridad", "error"], rechazada: ["Rechazado por la jueza", "aviso"],
+  respondida: ["Respondido", "ok"], final: ["Terminado", "ok"],
+};
+
+function agenteActivo() { return Estado.agenteDisponible && !!Estado.agente.activo; }
+
+async function prepararAgente(e) {
+  Estado.agenteDisponible = !!(e && e.agente && e.agente.disponible);
+  if (Estado.agenteDisponible && !Estado.entornoAgente) {
+    try { Estado.entornoAgente = await api("/api/agente/entorno"); } catch (err) { Estado.entornoAgente = null; }
+  }
+  pintarCompositorAgente();
+}
+
+function pintarCompositorAgente() {
+  const b = $("#boton-agente"), barra = $("#barra-agente");
+  if (!b || !barra) return;
+  b.hidden = !Estado.agenteDisponible;
+  const activo = agenteActivo();
+  b.setAttribute("aria-pressed", String(activo));
+  b.classList.toggle("activo", activo);
+  barra.hidden = !activo;
+  const ent = Estado.entornoAgente || {};
+  const carpeta = $("#agente-carpeta");
+  if (!carpeta.value) carpeta.value = Estado.agente.carpeta || ent.carpeta_defecto || "";
+  carpeta.placeholder = ent.carpeta_defecto || "";
+  $("#agente-modo").value = Estado.agente.modo || ent.modo_defecto || "preguntar";
+  const titulo = $("#inicio h1"), sub = $("#inicio .subtitulo");
+  if (titulo && !titulo.dataset.original) { titulo.dataset.original = titulo.textContent; sub.dataset.original = sub.textContent; }
+  if (titulo) {
+    titulo.textContent = activo ? "¿Qué hago en tu equipo?" : titulo.dataset.original;
+    sub.textContent = activo ? "Varias IA proponen cada paso, una jueza elige el mejor y tú apruebas lo que vaya a cambiar en tu equipo."
+      : sub.dataset.original;
+  }
+  const ejemplos = $("#ejemplos");
+  if (ejemplos) ejemplos.hidden = activo;
+  actualizarOpciones();
+  actualizarBotonEnviar();
+}
+
+function alternarAgente() {
+  Estado.agente.activo = !Estado.agente.activo;
+  Estado.agente.carpeta = $("#agente-carpeta").value.trim() || Estado.agente.carpeta;
+  guardarAgente();
+  pintarCompositorAgente();
+  if (Estado.agente.activo) $("#peticion").focus();
+}
+
+function agenteCab(exp) {
+  const t = exp.tarea, conf = (exp.agente || {}).config || {};
+  const n = (t.trabajadoras_nombres || []).length;
+  const quienes = n === 1 ? "1 IA propone" : `${n} IA proponen`;
+  return `<p class="agente-cab">En <code>${h(conf.carpeta || "")}</code> · ${n ? quienes + " cada paso" : "eligiendo las IA"}` +
+    `${t.jueza ? ` · jueza ${h(t.jueza)}` : ""} · ${h(MODOS_AGENTE[conf.modo] || conf.modo || "")}</p>`;
+}
+
+function porQue(p) {
+  const elegida = (p.propuestas || []).find(q => q.etiqueta === p.elegida);
+  const partes = [];
+  if (elegida && elegida.pensamiento) partes.push(h(elegida.pensamiento.replace(/[.\s]+$/, "")) + ".");
+  if (p.via === "consenso") partes.push("Las IA coincidieron.");
+  else if (p.via === "jueza") partes.push(`Lo eligió la jueza${p.jueza ? ", " + h(p.jueza) : ""}${p.motivo ? ": " + h(p.motivo.replace(/[.\s]+$/, "")) + "." : "."}`);
+  else if (p.via === "unica") partes.push("Solo una IA dio una propuesta válida.");
+  else if (p.via === "mayoria") partes.push("Elegido por mayoría.");
+  return partes.join(" ");
+}
+
+function detalleAccion(p) {
+  const a = p.argumentos || {};
+  switch (p.herramienta) {
+    case "ejecutar": return `<pre class="comando">${h(a.comando || "")}</pre>`;
+    case "editar": return `<div class="cambio"><div><span>Quita</span><pre>${h(a.buscar || "")}</pre></div>` +
+      `<div><span>Pone</span><pre>${h(a.reemplazar || "")}</pre></div></div>`;
+    case "escribir": case "crear_documento":
+      return `<details class="paso-resultado" open><summary>Contenido (${(a.contenido || "").length} caracteres)</summary>` +
+        `<pre>${h(a.contenido || "")}</pre></details>`;
+    case "crear_hoja": {
+      const filas = (a.filas || []).slice(0, 6);
+      return `<div class="tabla-desplazable"><table class="tabla-mini">${filas.map((f, i) => `<tr>${(f || []).map(c =>
+        i ? `<td>${h(c)}</td>` : `<th>${h(c)}</th>`).join("")}</tr>`).join("")}</table></div>` +
+        ((a.filas || []).length > 6 ? `<p class="nota">… y ${(a.filas || []).length - 6} filas más.</p>` : "");
+    }
+    case "borrar": return `<p class="nota">Se borrará <code>${h(a.ruta || "")}</code>${a._es_carpeta ? " con todo su contenido" : ""}.</p>`;
+    case "abrir": return `<p class="nota">Se abrirá <code>${h(a.objetivo || "")}</code> con su programa.</p>`;
+    case "web": return `<p class="nota">${a.guardar_en ? `Descargará <code>${h(a.url)}</code> en <code>${h(a.guardar_en)}</code>.`
+      : `Consultará <code>${h(a.url)}</code>: la dirección es larga y podría llevar datos fuera.`}</p>`;
+    default: return "";
+  }
+}
+
+function pintarPendiente(p, tid) {
+  const ids = `data-tarea="${h(tid)}" data-paso="${h(p.id)}"`;
+  if (p.herramienta === "preguntar") {
+    return `<div class="agente-pendiente pregunta">
+      <p class="pendiente-titulo">${h((p.argumentos || {}).pregunta || "")}</p>
+      <textarea class="normal" rows="2" data-respuesta-paso="${h(p.id)}" placeholder="Tu respuesta"></textarea>
+      <div class="arreglo-botones"><button type="button" class="primario pequeno" data-ag="responder" ${ids}>Responder</button>
+        <button type="button" class="secundario pequeno" data-ag="detener" ${ids}>Terminar aquí</button></div>
+    </div>`;
+  }
+  return `<div class="agente-pendiente">
+    <p class="pendiente-titulo">SARA quiere hacer esto en tu equipo. ¿Lo apruebas?</p>
+    ${detalleAccion(p)}
+    <div class="arreglo-botones">
+      <button type="button" class="primario pequeno" data-ag="aprobar" ${ids}>Aprobar</button>
+      <button type="button" class="secundario pequeno" data-ag="todo" ${ids} title="Aprueba esto y lo que quede de esta tarea sin volver a preguntar">Aprobar todo lo que queda</button>
+      <button type="button" class="peligro pequeno" data-ag="no" ${ids}>No aprobar</button>
+    </div>
+  </div>`;
+}
+
+function filaPaso(p, tid, conPropuestas) {
+  const [nombre, clase] = ESTADO_PASO[p.estado] || [p.estado, ""];
+  const pq = porQue(p);
+  let extra = "";
+  if (p.estado === "pendiente") extra = pintarPendiente(p, tid);
+  else if (p.resultado && p.herramienta !== "terminar") {
+    extra = `<details class="paso-resultado"><summary>${p.estado === "respondida" ? "Tu respuesta" : "Ver resultado"}</summary><pre>${h(recortar(p.resultado, 6000))}</pre></details>`;
+  }
+  if (conPropuestas && (p.propuestas || []).length > 1) {
+    extra += `<ul class="propuestas-paso">${p.propuestas.map(q => `<li><strong>${h(q.etiqueta)}</strong>${q.modelo ? ` (${h(q.modelo)})` : ""}: ` +
+      `${q.valida ? h(q.descripcion || q.herramienta || "") : `<span class="invalida">no válida: ${h(q.motivo || "")}</span>`}` +
+      `${q.etiqueta === p.elegida ? " " + chip("elegida", "ok") : ""}</li>`).join("")}</ul>`;
+  }
+  return `<li class="paso-agente ${h(p.estado)}">
+    <div class="paso-linea"><span class="paso-n">${p.n}</span><span class="paso-desc">${h(p.descripcion || "")}</span>${chip(nombre, clase)}</div>
+    ${pq ? `<p class="paso-porque">${pq}</p>` : ""}${extra}
+  </li>`;
+}
+
+function pintarCuerpoAgente(exp) {
+  const t = exp.tarea, a = exp.agente || {};
+  const pasos = a.pasos || [];
+  const ids = `data-tarea="${h(t.id)}"`;
+  if (exp.terminada) {
+    let html = t.estado === "fallida"
+      ? `<div class="recibo mal">${ICONOS.aviso}<p>El agente no pudo terminar. ${h(t.error || "")}</p></div>`
+      : `<div class="respuesta md">${t.contenido_eliminado ? '<p class="eliminado">Contenido eliminado por la política de retención.</p>' : md(t.respuesta_final)}</div>`;
+    if (t.estado !== "fallida") html += reciboAgente(exp);
+    if (t.estado === "pendiente_revision_humana") html += pintarRevisionHumana(t);
+    const dur = duracion(t);
+    html += `<details class="decidido" data-tarea="${h(t.id)}"${Estado.abiertos.has(t.id) ? " open" : ""}>
+      <summary><span class="decidido-titulo">Cómo lo ha hecho · ${pasos.length} ${pasos.length === 1 ? "paso" : "pasos"}</span>
+      <span class="decidido-coste">${dur ? dur + ", " : ""}${dinero(exp.coste_usd)}</span></summary>
+      <div class="decidido-cuerpo"></div></details>`;
+    return html;
+  }
+  let html = agenteCab(exp);
+  if (pasos.length) html += `<ol class="pasos-agente">${pasos.map(p => filaPaso(p, t.id, false)).join("")}</ol>`;
+  if (t.estado === "pausada") {
+    html += `<div class="agente-pendiente"><p class="pendiente-titulo">SARA se reinició mientras trabajaba en esto.</p>
+      <div class="arreglo-botones"><button type="button" class="primario pequeno" data-ag="continuar" ${ids}>Continuar</button>
+      <button type="button" class="secundario pequeno" data-ag="detener" ${ids}>Terminar aquí</button></div></div>`;
+  } else if (!ESPERA_AGENTE.has(t.estado)) {
+    const fase = (t.fases || []).find(f => f.estado === "en_curso");
+    html += `<div class="trabajando" role="status" aria-live="polite"><span class="pulso" aria-hidden="true"></span>
+      <span class="trabajando-texto">${h((fase && fase.detalle) || "Preparando el agente")}</span>
+      <button type="button" class="secundario pequeno" data-ag="detener" ${ids}>Detener</button></div>`;
+  }
+  return html;
+}
+
+function reciboAgente(exp) {
+  const t = exp.tarea, pasos = (exp.agente || {}).pasos || [];
+  const cambios = pasos.filter(p => p.estado === "ejecutada" && p.modifica).length;
+  const fallos = pasos.filter(p => p.estado === "fallida").length;
+  const partes = [`${pasos.length} ${pasos.length === 1 ? "paso" : "pasos"}, ${cambios ? (cambios === 1 ? "1 cambio" : cambios + " cambios") + " en tu equipo" : "sin cambios en tu equipo"}.`];
+  if (fallos) partes.push(fallos === 1 ? "Un paso falló y el agente lo corrigió o lo explica arriba." : `${fallos} pasos fallaron por el camino.`);
+  const bien = t.integridad === "completa";
+  partes.push(bien ? "Cada paso lo propusieron y revisaron varias IA." : "Algún paso no tuvo revisión entre varias IA.");
+  if (t.estado === "pendiente_revision_humana") partes.push("Falta tu aprobación.");
+  return `<div class="recibo ${bien ? "bien" : "duda"}">${bien ? ICONOS.ok : ICONOS.aviso}<p>${partes.join(" ")}</p></div>`;
+}
+
+function pintarDetalleAgente(exp) {
+  const t = exp.tarea, pasos = (exp.agente || {}).pasos || [];
+  return agenteCab(exp) + pintarAvisos(t) +
+    (pasos.length ? `<ol class="pasos-agente">${pasos.map(p => filaPaso(p, t.id, true)).join("")}</ol>` : '<p class="vacio">Sin pasos.</p>');
+}
+
+async function accionAgente(el, d) {
+  const tid = d.tarea, base = `/api/agente/${encodeURIComponent(tid)}`;
+  if (d.ag === "responder") {
+    const campo = $$("[data-respuesta-paso]").find(x => x.dataset.respuestaPaso === d.paso);
+    const texto = campo ? campo.value.trim() : "";
+    if (!texto) { if (campo) campo.focus(); return; }
+    el.disabled = true;
+    await api(base + "/responder", { metodo: "POST", cuerpo: { paso: d.paso, texto } });
+  } else {
+    el.disabled = true;
+    if (d.ag === "aprobar" || d.ag === "todo") await api(base + "/aprobar", { metodo: "POST", cuerpo: { paso: d.paso, todo: d.ag === "todo" } });
+    else if (d.ag === "no") await api(base + "/descartar", { metodo: "POST", cuerpo: { paso: d.paso } });
+    else if (d.ag === "detener") await api(base + "/detener", { metodo: "POST", cuerpo: {} });
+    else if (d.ag === "continuar") await api(base + "/continuar", { metodo: "POST", cuerpo: {} });
+  }
+  await cargarTurno(tid);
+  programarSondeo();
+  cargarLista();
+  actualizarBotonEnviar();
+}

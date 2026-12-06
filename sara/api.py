@@ -22,7 +22,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__
+from . import __version__, agente as agente_mod
+from .agente_ciclo import ErrorAgente
 from .core import ErrorValidacion, Sara
 from .providers.registry import USUARIO
 from .servidores import ErrorConexion, probar_conexion
@@ -43,9 +44,19 @@ CABECERAS_SEGURIDAD = {
 }
 
 
+# En el modo público (multiusuario) solo existen estas rutas: lo demás es global o toca el equipo.
+RUTAS_MODO_PUBLICO = {
+    ("GET", "/api/salud"), ("GET", "/api/estado"), ("GET", "/api/modelos"), ("GET", "/api/tareas"),
+    ("POST", "/api/tareas"), ("GET", "/api/tareas/{tid}"), ("POST", "/api/validar-claves"),
+    ("POST", "/api/tareas/{tid}/revision"),
+}
+_LOOPBACK = ("127.0.0.1", "localhost", "[::1]", "::1")
+
+
 class Ruta:
     def __init__(self, metodo: str, patron: str, funcion, admin: bool = False, publica: bool = False):
         self.metodo = metodo
+        self.patron = patron
         self.regex = re.compile("^" + re.sub(r"\{(\w+)\}", r"(?P<\1>[A-Za-z0-9_\-\.:]+)", patron) + "$")
         self.funcion = funcion
         self.admin = admin
@@ -58,6 +69,8 @@ class Aplicacion:
         self._planificando: set[str] = set()
         self._plan_error: dict[str, str] = {}
         self._publico = sistema.cfg["publico"]
+        self._sin_token = not sistema.cfg.token
+        self._enlace_local = sistema.cfg["servidor"]["host"] in _LOOPBACK
         self.rutas = [
             Ruta("GET", "/api/salud", self.salud, publica=True),
             Ruta("GET", "/api/estado", self.estado, publica=True),
@@ -89,7 +102,25 @@ class Aplicacion:
             Ruta("GET", "/api/auditoria/verificar", self.verificar),
             Ruta("GET", "/api/metricas", self.metricas),
             Ruta("GET", "/api/config", self.config),
+            Ruta("GET", "/api/agente/entorno", self.agente_entorno),
+            Ruta("POST", "/api/agente", self.crear_agente, admin=True),
+            Ruta("POST", "/api/agente/{tid}/aprobar", self.agente_aprobar, admin=True),
+            Ruta("POST", "/api/agente/{tid}/descartar", self.agente_descartar, admin=True),
+            Ruta("POST", "/api/agente/{tid}/responder", self.agente_responder, admin=True),
+            Ruta("POST", "/api/agente/{tid}/modo", self.agente_modo, admin=True),
+            Ruta("POST", "/api/agente/{tid}/detener", self.agente_detener, admin=True),
+            Ruta("POST", "/api/agente/{tid}/continuar", self.agente_continuar, admin=True),
         ]
+        if self._publico:
+            self.rutas = [r for r in self.rutas if (r.metodo, r.patron) in RUTAS_MODO_PUBLICO]
+
+    def agente_permitido(self) -> tuple[bool, str]:
+        """El agente ejecuta cosas en este equipo: solo en local o con token."""
+        if self._publico:
+            return False, "El agente no está disponible en la versión compartida de SARA."
+        if self._sin_token and not self._enlace_local:
+            return False, "SARA está abierto a la red sin token: define SARA_TOKEN para usar el agente."
+        return True, ""
 
     # -- manejadores ----------------------------------------------------------------------
     def salud(self, **_):
@@ -124,6 +155,7 @@ class Aplicacion:
             "jueza_rota": s.cfg["publico"],
             "eleccion_fallida": eleccion_fallida,
             "modelos_disponibles": len(s.reg.disponibles()),
+            "agente": dict(zip(("disponible", "motivo"), self.agente_permitido())),
             "ejemplos": EJEMPLOS if demo else [],
             "limites": {"max_caracteres_peticion": s.cfg["tareas"]["max_caracteres_peticion"],
                         "retencion_dias_defecto": s.cfg["tareas"]["retencion_dias_defecto"],
@@ -249,7 +281,9 @@ class Aplicacion:
             raise KeyError(tid)
         return e
 
-    def revision(self, tid, cuerpo, actor, **_):
+    def revision(self, tid, cuerpo, actor, cliente=None, **_):
+        if self._publico and ((self.s.tarea(tid) or {}).get("cliente") or None) != (cliente or None):
+            raise KeyError(tid)
         return self.s.revision_humana(tid, str(cuerpo.get("decision", "")), str(cuerpo.get("nota", "")), actor=actor)
 
     def elecciones(self, **_):
@@ -284,6 +318,61 @@ class Aplicacion:
 
     def config(self, **_):
         return self.s.cfg.publico()
+
+    # -- agente -----------------------------------------------------------------------------
+    def _exigir_agente(self) -> None:
+        ok, motivo = self.agente_permitido()
+        if not ok:
+            raise ErrorValidacion(motivo, 403)
+
+    def agente_entorno(self, **_):
+        ok, motivo = self.agente_permitido()
+        if not ok:
+            return {"disponible": False, "motivo": motivo}
+        return {"disponible": True, "entorno": agente_mod.entorno(), "carpeta_defecto": str(agente_mod.carpeta_defecto()),
+                "modo_defecto": self.s.cfg["agente"]["modo_defecto"], "modos": list(agente_mod.MODOS),
+                "max_pasos": self.s.cfg["agente"]["max_pasos"]}
+
+    def crear_agente(self, cuerpo, actor, **_):
+        self._exigir_agente()
+        t = self.s.agente.crear(
+            str(cuerpo.get("peticion") or ""), carpeta=cuerpo.get("carpeta") or None, modo=cuerpo.get("modo") or None,
+            modelos=cuerpo.get("modelos") or None, conversacion=cuerpo.get("conversacion") or None,
+            presupuesto_usd=cuerpo.get("presupuesto_usd"), sensibilidad=cuerpo.get("sensibilidad", "normal"), actor=actor)
+        if not t.get("duplicada"):
+            self.s.agente.lanzar(t["id"])
+        return HTTPStatus.ACCEPTED, {"id": t["id"], "estado": t["estado"], "duplicada": bool(t.get("duplicada")),
+                                     "conversacion_id": t.get("conversacion_id") or t["id"]}
+
+    def agente_aprobar(self, tid, cuerpo, actor, **_):
+        self._exigir_agente()
+        self.s.agente.aprobar(tid, str(cuerpo.get("paso") or ""), actor=actor, todo=bool(cuerpo.get("todo")))
+        return HTTPStatus.ACCEPTED, {"ok": True}
+
+    def agente_descartar(self, tid, cuerpo, actor, **_):
+        self._exigir_agente()
+        self.s.agente.descartar(tid, str(cuerpo.get("paso") or ""), str(cuerpo.get("motivo") or ""), actor=actor)
+        return HTTPStatus.ACCEPTED, {"ok": True}
+
+    def agente_responder(self, tid, cuerpo, actor, **_):
+        self._exigir_agente()
+        self.s.agente.responder(tid, str(cuerpo.get("paso") or ""), str(cuerpo.get("texto") or ""), actor=actor)
+        return HTTPStatus.ACCEPTED, {"ok": True}
+
+    def agente_modo(self, tid, cuerpo, actor, **_):
+        self._exigir_agente()
+        self.s.agente.cambiar_modo(tid, str(cuerpo.get("modo") or ""), actor=actor)
+        return {"ok": True}
+
+    def agente_detener(self, tid, actor, **_):
+        self._exigir_agente()
+        self.s.agente.detener(tid, actor=actor)
+        return {"ok": True}
+
+    def agente_continuar(self, tid, actor, **_):
+        self._exigir_agente()
+        self.s.agente.continuar(tid, actor=actor)
+        return HTTPStatus.ACCEPTED, {"ok": True}
 
 
 def crear_manejador(app: Aplicacion):
@@ -338,6 +427,27 @@ def crear_manejador(app: Aplicacion):
                 tipo += "; charset=utf-8"
             self._enviar(200, fichero.read_bytes(), tipo, cache=fichero.name != "index.html")
 
+        # -- blindaje local ----------------------------------------------------------------
+        def _origen_no_permitido(self) -> str | None:
+            """Sin token y en este equipo, nadie más que la propia interfaz puede llamar a SARA.
+
+            Evita que una web cualquiera abierta en tu navegador use SARA a tus espaldas (CSRF) o
+            se haga pasar por localhost con un DNS trucado (DNS rebinding). Con token, el token protege.
+            """
+            if app._publico or not app._sin_token:
+                return None
+            host = (self.headers.get("Host") or "").strip().lower()
+            if app._enlace_local:
+                nombre = host.split("]")[0] + "]" if host.startswith("[") else host.rsplit(":", 1)[0]
+                if nombre not in _LOOPBACK:
+                    return "Host no permitido: abre SARA en http://127.0.0.1"
+            origen = self.headers.get("Origin")
+            if origen is not None and (origen == "null" or urlparse(origen).netloc.lower() != host):
+                return "Petición bloqueada: viene de otra web"
+            if (self.headers.get("Sec-Fetch-Site") or "").lower() == "cross-site":
+                return "Petición bloqueada: viene de otra web"
+            return None
+
         # -- despacho ----------------------------------------------------------------------
         def do_HEAD(self):
             self.do_GET()
@@ -356,6 +466,9 @@ def crear_manejador(app: Aplicacion):
                     return self._error(401, "Falta el token de acceso")
                 texto = s.metricas.prometheus(s).encode("utf-8")
                 return self._enviar(200, texto, "text/plain; version=0.0.4; charset=utf-8")
+            bloqueo = self._origen_no_permitido()
+            if bloqueo:
+                return self._error(403, bloqueo)
             if not ruta.startswith("/api/"):
                 if metodo != "GET":
                     return self._error(405, "Método no permitido")
@@ -403,6 +516,8 @@ def crear_manejador(app: Aplicacion):
                     resultado = r.funcion(**m.groupdict(), cuerpo=cuerpo, query=parse_qs(url.query),
                                           actor=actor, cliente=cliente)
                 except ErrorValidacion as e:
+                    return self._error(e.codigo, str(e))
+                except ErrorAgente as e:
                     return self._error(e.codigo, str(e))
                 except (ValueError,) as e:
                     return self._error(400, str(e))

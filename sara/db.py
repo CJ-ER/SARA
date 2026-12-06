@@ -61,7 +61,8 @@ CREATE TABLE IF NOT EXISTS tareas (
     contexto TEXT,
     tipo TEXT,
     objetivo TEXT,
-    cliente TEXT
+    cliente TEXT,
+    agente TEXT
 );
 CREATE TABLE IF NOT EXISTS evidencias_servidor (
     id TEXT PRIMARY KEY,
@@ -105,6 +106,28 @@ CREATE TABLE IF NOT EXISTS arreglos (
     ts TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_arreglos_tarea ON arreglos(tarea_id, orden);
+
+CREATE TABLE IF NOT EXISTS agente_pasos (
+    id TEXT PRIMARY KEY,
+    tarea_id TEXT NOT NULL,
+    n INTEGER NOT NULL,
+    herramienta TEXT NOT NULL,
+    argumentos TEXT,
+    descripcion TEXT,
+    modifica INTEGER DEFAULT 0,
+    propuestas TEXT,
+    elegida TEXT,
+    via TEXT,
+    motivo TEXT,
+    jueza_id TEXT,
+    estado TEXT NOT NULL,
+    resultado TEXT,
+    ok INTEGER,
+    aprobado_por TEXT,
+    creada_en TEXT NOT NULL,
+    resuelta_en TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_agente_pasos ON agente_pasos(tarea_id, n);
 
 CREATE TABLE IF NOT EXISTS modelos_estado (
     modelo_id TEXT PRIMARY KEY,
@@ -355,6 +378,7 @@ COLUMNAS_JSON = {
     "errores_senalados", "reglas", "candidatas", "elegibilidad", "metricas",
     "abstenciones", "conflictos", "ranking", "puntos", "contenido", "senalado_por",
     "errores", "detalle", "contexto", "comandos", "ficheros", "respaldo",
+    "agente", "argumentos", "propuestas",
 }
 
 
@@ -378,7 +402,7 @@ class BD:
     def _migrar(self) -> None:
         """Añade a una base de datos anterior las columnas nuevas (sin tocar los datos)."""
         columnas = {f[1] for f in self.conn.execute("PRAGMA table_info(tareas)")}
-        for col in ("conversacion_id", "contexto", "tipo", "objetivo", "cliente"):
+        for col in ("conversacion_id", "contexto", "tipo", "objetivo", "cliente", "agente"):
             if col not in columnas:
                 self.conn.execute(f"ALTER TABLE tareas ADD COLUMN {col} TEXT")
         self.conn.execute("CREATE INDEX IF NOT EXISTS idx_tareas_conversacion ON tareas(conversacion_id)")
