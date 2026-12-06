@@ -23,6 +23,7 @@ Solo biblioteca estándar.
 """
 from __future__ import annotations
 
+import base64
 import fnmatch
 import getpass
 import html as html_mod
@@ -605,6 +606,24 @@ def _matar(proc: subprocess.Popen) -> None:
             pass
 
 
+def orden_powershell(comando: str) -> list[str]:
+    """PowerShell con el script codificado: así las comillas y los $ del comando llegan intactos."""
+    script = ("[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; $OutputEncoding=[System.Text.Encoding]::UTF8; "
+              "$ProgressPreference='SilentlyContinue'; " + comando)
+    codificado = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
+    return ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-OutputFormat", "Text",
+            "-EncodedCommand", codificado]
+
+
+def limpiar_clixml(texto: str) -> str:
+    """PowerShell a veces escribe sus errores como XML (#< CLIXML): se dejan solo los mensajes."""
+    if "#< CLIXML" not in texto:
+        return texto
+    mensajes = re.findall(r'<S S="Error">(.*?)</S>', texto, re.S)
+    limpio = "".join(html_mod.unescape(m) for m in mensajes)
+    return re.sub(r"_x000D__x000A_|_x000A_", "\n", limpio).strip()
+
+
 def _ejecutar(carpeta: Carpeta, comando: str, **_) -> str:
     ok, motivo = validar_comando(comando)
     if not ok:
@@ -612,8 +631,7 @@ def _ejecutar(carpeta: Carpeta, comando: str, **_) -> str:
     env = {k: v for k, v in os.environ.items() if k not in carpeta.excluir_env}
     env["SARA_AGENTE"] = "1"
     if platform.system() == "Windows":
-        orden = ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",
-                 "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; $ProgressPreference='SilentlyContinue'; " + comando]
+        orden = orden_powershell(comando)
         extra = {"creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)}
     else:
         bash = shutil.which("bash")
@@ -629,8 +647,9 @@ def _ejecutar(carpeta: Carpeta, comando: str, **_) -> str:
         parcial = (_decodificar(out or b"") + _decodificar(err or b""))[-3000:]
         raise ErrorAccion(f"el comando superó el límite de {carpeta.timeout} s y se detuvo. Última salida:\n{parcial}") from None
     salida = _decodificar(out or b"")
-    if err:
-        salida += "\n[errores]\n" + _decodificar(err)
+    errores = limpiar_clixml(_decodificar(err or b""))
+    if errores.strip():
+        salida += "\n[errores]\n" + errores
     if len(salida) > MAX_SALIDA:
         salida = salida[:MAX_SALIDA] + f"\n… (salida recortada; tenía {len(salida)} caracteres)"
     return f"[código de salida {proc.returncode}]\n{salida}".rstrip()
