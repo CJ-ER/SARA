@@ -419,3 +419,45 @@ class TestApiAgente(unittest.TestCase):
                              ("POST", "/api/modelos/demo-atenea/estado"), ("GET", "/api/config")):
             self.assertEqual(self._pedir(p, metodo, ruta, {} if metodo == "POST" else None), 404, ruta)
         self.assertEqual(self._pedir(p, "GET", "/api/estado"), 200)
+
+
+class TestArranque(unittest.TestCase):
+    """Si el puerto está ocupado o reservado (Windows 10013), SARA prueba el siguiente."""
+
+    def test_puerto_reservado_en_windows_pasa_al_siguiente(self):
+        import errno as _errno
+        from sara import api
+        intentos = []
+
+        class ServidorFalso:
+            def __init__(self, direccion, manejador):
+                intentos.append(direccion[1])
+                if len(intentos) == 1:
+                    e = PermissionError(_errno.EACCES, "Intento de acceso a un socket no permitido")
+                    e.winerror = 10013
+                    raise e
+                self.daemon_threads = False
+
+            def serve_forever(self, poll_interval=0.5):
+                raise KeyboardInterrupt
+
+            def server_close(self):
+                pass
+
+        s = _sistema()
+        with mock.patch.object(api, "ThreadingHTTPServer", ServidorFalso), \
+             mock.patch.object(s, "iniciar_planificador", lambda: None):
+            api.servir(s, "127.0.0.1", 8765, abrir=False)
+        self.assertEqual(intentos, [8765, 8766])
+
+    def test_otros_errores_no_se_ocultan(self):
+        from sara import api
+
+        class ServidorRoto:
+            def __init__(self, direccion, manejador):
+                raise OSError(99, "otra cosa")
+
+        s = _sistema()
+        with mock.patch.object(api, "ThreadingHTTPServer", ServidorRoto):
+            with self.assertRaises(OSError):
+                api.servir(s, "127.0.0.1", 8765, abrir=False)

@@ -582,8 +582,14 @@ def servir(sistema: Sara, host: str | None = None, puerto: int | None = None, ab
             puerto = puerto + intento
             break
         except OSError as e:
-            if e.errno not in (errno.EADDRINUSE, getattr(errno, "WSAEADDRINUSE", -1), 10048):
+            # Ocupado (EADDRINUSE / 10048) o, en Windows, reservado o tomado en exclusiva por otro
+            # programa (10013, WSAEACCES): se prueba el siguiente puerto en vez de caerse.
+            no_disponible = (e.errno in (errno.EADDRINUSE, errno.EACCES, getattr(errno, "WSAEADDRINUSE", -1), 10048)
+                             or getattr(e, "winerror", None) in (10048, 10013))
+            if not no_disponible:
                 raise
+            print(f"[SARA] El puerto {puerto + intento} no está disponible (otra SARA abierta u otro programa "
+                  f"lo usa); pruebo el siguiente.", file=sys.stderr)
     if servidor is None:
         print(f"[SARA] Los puertos {puerto}-{puerto + 10} están ocupados. Usa SARA_PUERTO=otro.", file=sys.stderr)
         sys.exit(1)
