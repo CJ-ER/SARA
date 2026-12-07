@@ -36,15 +36,16 @@ FASES_AGENTE = [("recepcion", "Recepción"), ("preparacion", "Preparación"), ("
                 ("entrega", "Entrega")]
 _CONTENIDO = re.compile(r"<<<CONTENIDO[ \t]*\r?\n?(.*?)\r?\n?[ \t]*CONTENIDO>>>", re.S)
 CAMPOS_AJUSTABLES = ("ruta", "comando", "url", "consulta", "objetivo", "buscar", "reemplazar", "titulo", "pregunta",
-                     "respuesta", "patron", "filtro", "guardar_en")
+                     "respuesta", "patron", "filtro", "guardar_en", "administrador")
+_SUDO_DELANTE = re.compile(r"^\s*sudo\s+(?!-)(.+)$", re.S)
 _ALIAS = {"write": "escribir", "read": "leer", "list": "listar", "ls": "listar", "run": "ejecutar", "shell": "ejecutar",
           "bash": "ejecutar", "powershell": "ejecutar", "comando": "ejecutar", "search": "buscar", "documento": "crear_documento",
           "hoja": "crear_hoja", "finish": "terminar", "fin": "terminar", "responder": "terminar", "done": "terminar",
           "ask": "preguntar", "open": "abrir", "delete": "borrar", "edit": "editar", "fetch": "web", "navegar": "web",
           "web_search": "buscar_web"}
 NOMBRE_ESTADO_PASO = {"ejecutada": "hecho", "fallida": "falló", "descartada": "el usuario NO lo aprobó",
-                      "bloqueada": "bloqueado por seguridad", "rechazada": "rechazado por la jueza",
-                      "respondida": "respuesta del usuario", "final": "terminado"}
+                      "bloqueada": "bloqueado por seguridad", "invalida": "no válido, corrígelo",
+                      "rechazada": "rechazado por la jueza", "respondida": "respuesta del usuario", "final": "terminado"}
 
 
 class ErrorAgente(ValueError):
@@ -82,6 +83,23 @@ def normalizar(d: dict) -> dict:
         a[k] = v
     if "pensamiento" in a:
         a["pensamiento"] = recortar(str(a["pensamiento"]), 600)
+    return ajustar_admin(a)
+
+
+def ajustar_admin(a: dict) -> dict:
+    """«administrador» queda como true o desaparece; un «sudo orden» simple pasa a ser la orden como administrador."""
+    if a.get("herramienta") != "ejecutar":
+        a.pop("administrador", None)
+        return a
+    admin = agente._verdadero(a.get("administrador"))
+    m = _SUDO_DELANTE.match(str(a.get("comando") or ""))
+    if m and not agente._SUDO_DENTRO.search(m.group(1)):
+        a["comando"] = m.group(1).strip()
+        admin = True
+    if admin:
+        a["administrador"] = True
+    else:
+        a.pop("administrador", None)
     return a
 
 
@@ -116,10 +134,11 @@ def clave_accion(a: dict) -> tuple:
     h = a.get("herramienta")
     if h in ("terminar", "preguntar"):
         return (h,)
+    admin = ("administrador",) if agente.es_admin(a) else ()
     for campo in ("ruta", "comando", "url", "consulta", "objetivo", "patron"):
         if a.get(campo):
-            return (h, str(a[campo]).strip().replace("\\", "/").lower())
-    return (h,)
+            return (h, str(a[campo]).strip().replace("\\", "/").lower()) + admin
+    return (h,) + admin
 
 
 def resumen_propuesta(p: dict) -> dict:
@@ -275,6 +294,7 @@ class MotorAgente:
             self._ejecutar_paso(tid, carpeta, aprobado, actor=aprobado.get("aprobado_por") or "usuario")
         rechazos_seguidos = 0
         vacios_seguidos = 0
+        invalidas_seguidas = 0
         while True:
             t = self.s.tarea(tid)
             conf = t.get("agente") or {}
@@ -306,6 +326,15 @@ class MotorAgente:
                                              + recortar(meta.get("motivo") or "", 400))
                 continue
             rechazos_seguidos = vacios_seguidos = 0
+            ok, motivo = agente.validar_accion(accion)
+            if not ok:
+                estado = "bloqueada" if "seguridad" in motivo else "invalida"
+                self._registrar(tid, n, accion, meta, estado, resultado=f"No se ejecuta: {motivo}", ok=0)
+                invalidas_seguidas += 1
+                if invalidas_seguidas >= 3:
+                    return self._finalizar(tid, motivo="invalidas")
+                continue
+            invalidas_seguidas = 0
             h = accion["herramienta"]
             if h == "terminar":
                 self._registrar(tid, n, accion, meta, "final", resultado=accion.get("respuesta"), ok=1)
@@ -315,10 +344,6 @@ class MotorAgente:
                 self.s._act(tid, estado="esperando_respuesta")
                 self.s._fase(tid, "trabajo", "en_curso", "Esperando tu respuesta")
                 return
-            ok, motivo = agente.validar_accion(accion)
-            if not ok:
-                self._registrar(tid, n, accion, meta, "bloqueada", resultado=f"No se ejecuta: {motivo}", ok=0)
-                continue
             accion = agente.preparar(carpeta, accion)
             if agente.requiere_aprobacion(accion, conf.get("modo") or "preguntar"):
                 self._registrar(tid, n, accion, meta, "pendiente")
@@ -394,7 +419,11 @@ class MotorAgente:
         validas = [p for p in propuestas if p["valida"]]
         meta = {"propuestas": [resumen_propuesta(p) for p in propuestas]}
         if not validas:
-            return None, {**meta, "motivo": "; ".join(f"{p['etiqueta']}: {p['motivo']}" for p in propuestas)}
+            motivo = "; ".join(f"{p['etiqueta']}: {p['motivo']}" for p in propuestas)
+            leidas = [p for p in propuestas if p["accion"] is not None]
+            if leidas:   # acciones bien escritas pero no válidas: vuelven como paso para que las IA vean por qué
+                return leidas[0]["accion"], {**meta, "motivo": motivo}
+            return None, {**meta, "motivo": motivo}
         claves = Counter(clave_accion(p["accion"]) for p in validas)
         if len(validas) == 1 or len(claves) == 1:
             elegida = max(validas, key=lambda p: len(json.dumps(p["accion"], ensure_ascii=False)))
@@ -454,6 +483,7 @@ class MotorAgente:
         for k, v in ajustes.items():
             if k in CAMPOS_AJUSTABLES and isinstance(v, (str, int, float)) and str(v).strip():
                 accion[k] = v
+        accion = ajustar_admin(accion)
         if ajustes and not agente.validar_accion(accion)[0]:
             accion = dict(prop["accion"])  # ajustes que rompen la acción: se ignoran
         return accion, prop["etiqueta"], motivo
@@ -533,6 +563,9 @@ class MotorAgente:
             partes.append("He alcanzado el gasto máximo de esta tarea sin terminarla. Puedes pedirme que siga en un mensaje nuevo.")
         elif motivo == "rechazos":
             partes.append("La jueza rechazó las propuestas tres veces seguidas, así que he parado por seguridad.")
+        elif motivo == "invalidas":
+            partes.append("Las IA propusieron tres veces seguidas acciones que no se pueden ejecutar, así que he parado. "
+                          "Tienes el motivo en cada paso; puedes reformular la petición en un mensaje nuevo.")
         if cambios:
             partes.append("**Cambios hechos en tu equipo**\n" + "\n".join(f"- {p['descripcion']}" for p in cambios))
         revisados = [p for p in pasos if p["estado"] in ("ejecutada", "fallida", "final")]

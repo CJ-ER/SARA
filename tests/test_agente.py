@@ -487,3 +487,248 @@ class TestArranque(unittest.TestCase):
         with mock.patch.object(api, "ThreadingHTTPServer", ServidorRoto):
             with self.assertRaises(OSError):
                 api.servir(_sistema(), "127.0.0.1", 8765, abrir=False)
+
+
+class TestAdministrador(unittest.TestCase):
+    """Órdenes como administrador: se confirman siempre en SARA y el sistema vuelve a preguntar (UAC, sudo…)."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="sara-admin-")
+        self.carpeta = agente.Carpeta.desde(self.tmp)
+        agente._CACHE_ELEVACION.clear()
+        self.negado = ("Write-Error 'ERROR: Acceso denegado.'; exit 1" if sys.platform == "win32"
+                       else "echo 'ERROR: Acceso denegado.' >&2; exit 1")
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.tmp, ignore_errors=True)
+        agente._CACHE_ELEVACION.clear()
+
+    def _ejecutar(self, accion, admin=False, metodo="uac", lanzar=None):
+        parches = [mock.patch.object(agente, "proceso_administrador", return_value=admin),
+                   mock.patch.object(agente, "metodo_elevacion", return_value=metodo)]
+        if lanzar is not None:
+            parches.append(mock.patch.object(agente, "_lanzar", lanzar))
+        for p in parches:
+            p.start()
+        try:
+            return agente.ejecutar_accion(self.carpeta, accion)
+        finally:
+            for p in parches:
+                p.stop()
+
+    # --- permisos y forma de las acciones --------------------------------------------------------
+    def test_siempre_pide_aprobacion(self):
+        a = {"herramienta": "ejecutar", "comando": "whoami", "administrador": True}
+        for modo in agente.MODOS:
+            self.assertTrue(agente.requiere_aprobacion(a, modo), modo)
+        self.assertFalse(agente.requiere_aprobacion({"herramienta": "ejecutar", "comando": "whoami"}, "autonomo"))
+        self.assertIn("como administrador", agente.describir(a))
+        self.assertIn("elevacion", agente.entorno())
+
+    def test_valores_de_administrador(self):
+        for v in (True, 1, "true", "sí", "Si"):
+            self.assertTrue(agente.es_admin({"herramienta": "ejecutar", "administrador": v}), v)
+        for v in (False, 0, None, "no", "", {"x": 1}, [1]):
+            self.assertFalse(agente.es_admin({"herramienta": "ejecutar", "administrador": v}), v)
+        self.assertFalse(agente.es_admin({"herramienta": "escribir", "administrador": True}))
+
+    def test_runas_y_sudo_dentro_de_la_orden_se_corrigen(self):
+        with mock.patch.object(agente, "proceso_administrador", return_value=False):
+            for comando in ("Start-Process powershell -Verb RunAs -ArgumentList 'x'", "Start-Process schtasks -Verb 'runas'",
+                            "runas /user:Administrador cmd", "sudo apt install curl", "cd /tmp && sudo rm x",
+                            "gsudo schtasks /change"):
+                ok, motivo = agente.validar_accion({"herramienta": "ejecutar", "comando": comando})
+                self.assertFalse(ok, comando)
+                self.assertIn('"administrador": true', motivo, comando)
+            for comando in ("echo sudo", "Get-Process", "git log --grep=runas", "pseudocode --help"):
+                self.assertTrue(agente.validar_accion({"herramienta": "ejecutar", "comando": comando})[0], comando)
+
+    def test_sudo_delante_pasa_a_administrador(self):
+        a = agente_ciclo.normalizar({"herramienta": "ejecutar", "comando": "sudo systemctl restart nginx"})
+        self.assertEqual(a["comando"], "systemctl restart nginx")
+        self.assertIs(a["administrador"], True)
+        self.assertNotIn("administrador", agente_ciclo.normalizar({"herramienta": "ejecutar", "comando": "ls",
+                                                                    "administrador": "false"}))
+        self.assertNotIn("administrador", agente_ciclo.normalizar({"herramienta": "escribir", "ruta": "a.txt",
+                                                                    "administrador": True}))
+        con_opciones = agente_ciclo.normalizar({"herramienta": "ejecutar", "comando": "sudo -u ana ls"})
+        self.assertEqual(con_opciones["comando"], "sudo -u ana ls")      # con opciones no se toca (y no es válido)
+
+    def test_consenso_distingue_administrador(self):
+        normal = {"herramienta": "ejecutar", "comando": "schtasks /query"}
+        self.assertNotEqual(agente_ciclo.clave_accion(normal), agente_ciclo.clave_accion(dict(normal, administrador=True)))
+
+    def test_la_jueza_puede_pedir_administrador(self):
+        validas = [{"etiqueta": "A", "accion": {"herramienta": "ejecutar", "comando": "schtasks /change /tn X /disable"}},
+                   {"etiqueta": "B", "accion": {"herramienta": "preguntar", "pregunta": "¿Lo haces tú?"}}]
+        texto = '{"elegida": "A", "motivo": "faltaba permiso", "ajustes": {"administrador": true}}'
+        accion, elegida, _ = agente_ciclo.MotorAgente._leer_decision(texto, validas)
+        self.assertEqual(elegida, "A")
+        self.assertIs(accion["administrador"], True)
+
+    # --- ejecución -------------------------------------------------------------------------------
+    def test_pista_si_falta_permiso(self):
+        r = self._ejecutar({"herramienta": "ejecutar", "comando": self.negado})
+        self.assertTrue(r["ok"])
+        self.assertIn("Acceso denegado", r["salida"])
+        self.assertIn('"administrador": true', r["salida"])
+
+    def test_sin_pista_si_ya_es_administrador(self):
+        r = self._ejecutar({"herramienta": "ejecutar", "comando": self.negado}, admin=True, metodo="ya")
+        self.assertNotIn('"administrador": true', r["salida"])
+
+    def test_ya_administrador_ejecuta_normal(self):
+        r = self._ejecutar({"herramienta": "ejecutar", "comando": "echo hola-admin", "administrador": True}, admin=True)
+        self.assertTrue(r["ok"])
+        self.assertIn("hola-admin", r["salida"])
+        self.assertIn("como administrador", r["salida"])
+
+    def test_sin_forma_de_elevar_lo_explica(self):
+        r = self._ejecutar({"herramienta": "ejecutar", "comando": "echo x", "administrador": True}, metodo=None)
+        self.assertFalse(r["ok"])
+        self.assertIn("no puede pedirlos", r["salida"])
+
+    def test_sudo_sin_contrasena(self):
+        llamadas = []
+
+        def falso(orden, cwd, env, timeout):
+            llamadas.append(orden)
+            return 0, b"actualizado\n", b""
+        r = self._ejecutar({"herramienta": "ejecutar", "comando": "apt update", "administrador": True},
+                           metodo="sudo", lanzar=falso)
+        self.assertTrue(r["ok"])
+        self.assertEqual(llamadas[0][:3], ["sudo", "-n", "--"])
+        self.assertEqual(llamadas[0][-1], "apt update")
+        self.assertIn("como administrador", r["salida"])
+
+    def test_pkexec_cancelado(self):
+        r = self._ejecutar({"herramienta": "ejecutar", "comando": "apt update", "administrador": True}, metodo="pkexec",
+                           lanzar=lambda *a: (126, b"", b"Error executing command as another user: Request dismissed"))
+        self.assertFalse(r["ok"])
+        self.assertIn("no diste permiso", r["salida"])
+
+    def test_macos_construye_osascript(self):
+        orden = agente.orden_elevada_unix("macos", 'echo "hola"', "/Users/ana/SARA agente")
+        self.assertEqual(orden[0], "osascript")
+        self.assertIn("with administrator privileges", orden[-1])
+        self.assertIn('\\"hola\\"', orden[-1])
+
+    # --- Windows: scripts y lectura del resultado (se comprueban en cualquier sistema) ------------
+    def test_scripts_uac(self):
+        import base64
+        import hashlib
+        import re
+        s = agente.scripts_uac("Get-ScheduledTask | Select -First 1", r"C:\Users\Ana María\SARA-agente",
+                               r"C:\Users\Ana María\AppData\Local\Temp\sara-admin-x1", 120)
+        self.assertEqual(s["huella"], hashlib.sha256(s["interior"].encode("utf-8")).hexdigest().upper())
+        self.assertIn("-Verb RunAs", s["lanzador"])
+        self.assertIn("SARA_UAC_RECHAZADO", s["lanzador"])
+        self.assertLess(len(s["args_elevado"]), 2000)              # ShellExecute admite unos 2048 caracteres
+        elevado = base64.b64decode(s["args_elevado"].split()[-1]).decode("utf-16-le")
+        self.assertIn(s["huella"], elevado)
+        self.assertIn("orden.ps1", elevado)
+        codificada = re.search(r"-EncodedCommand (\S+?)'", s["interior"]).group(1)
+        self.assertIn("Get-ScheduledTask", base64.b64decode(codificada).decode("utf-16-le"))
+        self.assertNotIn("-Verb RunAs", agente.scripts_uac("x", "C:\\", "C:\\t", 5, simular=True)["lanzador"])
+
+    def test_scripts_uac_caducan(self):
+        from datetime import datetime, timezone
+        ahora = datetime(2026, 12, 7, 12, 0, tzinfo=timezone.utc)
+        s = agente.scripts_uac("x", "C:\\", "C:\\t", 5, ahora=ahora, espera_s=120)
+        self.assertIn(f"-gt {agente._ticks_net(datetime(2026, 12, 7, 12, 2, tzinfo=timezone.utc))})", s["interior"])
+        self.assertEqual(agente._ticks_net(datetime(1, 1, 2, tzinfo=timezone.utc)), 864_000_000_000)
+
+    def test_rutas_con_comilla(self):
+        s = agente.scripts_uac("x", "C:\\Users\\O'Brien", "C:\\Temp\\a'b", 5)
+        self.assertIn("'C:\\Users\\O''Brien'", s["interior"])
+        self.assertIn("'C:\\Temp\\a''b'", s["interior"])
+
+    def test_leer_resultado_uac(self):
+        d = Path(self.tmp)
+        (d / "salida.txt").write_bytes("\ufeffTarea deshabilitada\n".encode("utf-8"))
+        (d / "codigo.txt").write_text("0")
+        texto = agente.leer_resultado_uac(self.tmp, 0, "")
+        self.assertTrue(texto.startswith("[código de salida 0] · como administrador"))
+        self.assertIn("Tarea deshabilitada", texto)
+        self.assertNotIn("\ufeff", texto)
+
+    def test_uac_rechazado_caducado_o_alterado(self):
+        vacio = tempfile.mkdtemp(dir=self.tmp)
+        with self.assertRaisesRegex(agente.ErrorAccion, "no diste permiso"):
+            agente.leer_resultado_uac(vacio, 1223, "SARA_UAC_RECHAZADO")
+        with self.assertRaisesRegex(agente.ErrorAccion, "cambió"):
+            agente.leer_resultado_uac(vacio, 9, "")
+        Path(vacio, "caducada.txt").write_text("1")
+        with self.assertRaisesRegex(agente.ErrorAccion, "caducado"):
+            agente.leer_resultado_uac(vacio, 3, "")
+
+    # --- Windows real: todo el camino salvo la ventana de permisos ---------------------------------
+    @unittest.skipUnless(sys.platform == "win32", "solo en Windows")
+    def test_windows_camino_completo_sin_ventana(self):
+        r = agente._ejecutar_uac(self.carpeta, "Write-Output ('SARA-admin ' + (Get-Location).Path); Write-Output 'ñandú'",
+                                 dict(os.environ), simular=True)
+        self.assertIn("[código de salida 0] · como administrador", r)
+        self.assertIn("SARA-admin", r)
+        self.assertIn(str(self.carpeta.raiz), r)
+        self.assertIn("ñandú", r)
+
+    @unittest.skipUnless(sys.platform == "win32", "solo en Windows")
+    def test_windows_codigo_de_salida_y_errores(self):
+        r = agente._ejecutar_uac(self.carpeta, "Write-Error 'Acceso denegado'; exit 5", dict(os.environ), simular=True)
+        self.assertIn("[código de salida 5]", r)
+        self.assertIn("Acceso denegado", r)
+
+    @unittest.skipUnless(sys.platform == "win32", "solo en Windows")
+    def test_windows_script_alterado_no_se_ejecuta(self):
+        original = agente.scripts_uac
+
+        def alterado(*a, **k):
+            s = original(*a, **k)
+            s["interior"] = s["interior"].replace("exit $c", "Write-Output 'colado'; exit $c")
+            return s
+        with mock.patch.object(agente, "scripts_uac", alterado):
+            with self.assertRaisesRegex(agente.ErrorAccion, "cambió"):
+                agente._ejecutar_uac(self.carpeta, "Write-Output hola", dict(os.environ), simular=True)
+
+    @unittest.skipUnless(sys.platform == "win32", "solo en Windows")
+    def test_windows_caducada_no_se_ejecuta(self):
+        original = agente.scripts_uac
+        with mock.patch.object(agente, "scripts_uac", lambda *a, **k: original(*a, **{**k, "espera_s": -5})):
+            with self.assertRaisesRegex(agente.ErrorAccion, "caducado"):
+                agente._ejecutar_uac(self.carpeta, "Write-Output hola", dict(os.environ), simular=True)
+
+    # --- ciclo completo con las IA simuladas -------------------------------------------------------
+    def _ciclo(self, peticion):
+        s = _sistema()
+        tid = s.agente.crear(peticion, carpeta=self.tmp, modo="autonomo")["id"]
+        return s, tid, s.agente.ejecutar(tid)
+
+    def test_ciclo_pide_aprobacion_aunque_sea_autonomo(self):
+        with mock.patch.object(agente, "proceso_administrador", return_value=True):
+            s, tid, exp = self._ciclo("Hazlo como administrador")
+            self.assertEqual(exp["tarea"]["estado"], "esperando_aprobacion")
+            p = next(q for q in exp["agente"]["pasos"] if q["estado"] == "pendiente")
+            self.assertIs(p["argumentos"]["administrador"], True)
+            self.assertIn("como administrador", p["descripcion"])
+            s.agente.aprobar(tid, p["id"])
+            exp = _esperar(s, tid)
+        paso = next(q for q in exp["agente"]["pasos"] if q["herramienta"] == "ejecutar")
+        self.assertEqual(paso["estado"], "ejecutada")
+        self.assertIn("SARA-admin", paso["resultado"])
+        self.assertEqual(exp["tarea"]["estado"], "completada")
+
+    def test_ciclo_convierte_sudo(self):
+        with mock.patch.object(agente, "proceso_administrador", return_value=True):
+            _, _, exp = self._ciclo("Hazlo como administrador con sudo")
+        p = next(q for q in exp["agente"]["pasos"] if q["estado"] == "pendiente")
+        self.assertEqual(p["argumentos"]["comando"], "echo SARA-admin")
+        self.assertIs(p["argumentos"]["administrador"], True)
+
+    def test_ciclo_runas_vuelve_como_paso_no_valido(self):
+        with mock.patch.object(agente, "proceso_administrador", return_value=False):
+            _, _, exp = self._ciclo("Hazlo como administrador con runas")
+        invalido = next(q for q in exp["agente"]["pasos"] if q["herramienta"] == "ejecutar")
+        self.assertEqual(invalido["estado"], "invalida")
+        self.assertIn('"administrador": true', invalido["resultado"])
+        self.assertEqual(exp["tarea"]["estado"], "completada")      # las IA lo ven y siguen con otra cosa

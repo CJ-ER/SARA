@@ -473,6 +473,9 @@ dialog input { width: 100%; }
 .agente-pendiente pre { background: var(--superficie); }
 .agente-pendiente textarea { width: 100%; resize: vertical; margin: .2rem 0 0; }
 .agente-pendiente .nota { margin: .2rem 0 0; }
+.agente-pendiente.admin { border-color: var(--rojo); background: var(--rojo-suave); }
+.aviso-admin { display: flex; gap: .5rem; align-items: flex-start; margin: .5rem 0 0; font-size: .85rem; line-height: 1.45; }
+.aviso-admin .icono-recibo { color: var(--rojo); flex: none; margin-top: .1rem; }
 .cambio { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
 .cambio span { font-size: .74rem; color: var(--tinta-2); }
 @media (max-width: 640px) { .cambio { grid-template-columns: 1fr; } .agente-pendiente, .paso-porque, .paso-resultado { margin-left: .4rem; } }

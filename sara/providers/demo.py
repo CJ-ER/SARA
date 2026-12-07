@@ -284,6 +284,15 @@ class ProveedorDemo(Proveedor):
         if descartadas:
             return json.dumps({"herramienta": "terminar", "respuesta": "No he hecho cambios porque no aprobaste la acción "
                                "(simulado)."}, ensure_ascii=False)
+        if "administrador" in pet and "ejecutar" not in [p["herramienta"] for p in pasos]:
+            if "sudo" in pet:   # una IA que mete sudo en la orden: SARA lo convierte en «como administrador»
+                return json.dumps({"pensamiento": "Necesito permisos de administrador", "herramienta": "ejecutar",
+                                   "comando": "sudo echo SARA-admin"}, ensure_ascii=False)
+            if "runas" in pet:  # RunAs dentro de la orden no vale: vuelve como paso «no válido» con el motivo
+                return json.dumps({"pensamiento": "Elevo con RunAs", "herramienta": "ejecutar",
+                                   "comando": "Start-Process schtasks -Verb RunAs"}, ensure_ascii=False)
+            return json.dumps({"pensamiento": "Necesito permisos de administrador", "herramienta": "ejecutar",
+                               "comando": "echo SARA-admin", "administrador": True}, ensure_ascii=False)
         if "comando" in pet and "ejecutar" not in hechas:
             return json.dumps({"pensamiento": "Compruebo la terminal", "herramienta": "ejecutar", "comando": "echo SARA-agente"})
         if "crear_documento" not in hechas:

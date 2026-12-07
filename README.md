@@ -150,7 +150,9 @@ Botón «Actuar en mi equipo» junto al cuadro de texto (solo en la instalación
 
 Herramientas: listar, leer (también .docx y .xlsx), buscar en ficheros, escribir, editar, borrar, **crear documentos Word, PDF, HTML o Markdown**, **crear hojas Excel o CSV**, ejecutar comandos (PowerShell en Windows, bash en Linux y macOS), leer páginas web, buscar en Internet, abrir ficheros o programas y preguntarte cuando falte información.
 
-Modos de permiso: **Preguntar siempre** (por defecto), **Ficheros sin preguntar** (crear y editar ficheros va solo; comandos, borrados y abrir programas piden permiso) y **Autónomo** (no pregunta, salvo borrar carpetas enteras).
+Modos de permiso: **Preguntar siempre** (por defecto), **Ficheros sin preguntar** (crear y editar ficheros va solo; comandos, borrados y abrir programas piden permiso) y **Autónomo** (no pregunta, salvo borrar carpetas enteras y lo que necesite permisos de administrador).
+
+**Permisos de administrador.** SARA se ejecuta como usuario normal. Cuando una orden los necesita (servicios, tareas programadas del sistema, instalar para todos los usuarios, el registro HKLM…), las IA la proponen con `"administrador": true` y pasa por dos confirmaciones: la tuya en SARA (en cualquier modo) y la del sistema. En Windows aparece su ventana de permisos (UAC) a nombre de *Windows PowerShell*: si pulsas **Sí**, la orden se ejecuta elevada y SARA recoge su salida; si pulsas **No** o no contestas en 2 minutos, no se ejecuta nada. El proceso elevado solo ejecuta el script si su huella SHA-256 coincide con la que SARA preparó, así que nada puede colarse entre tu aprobación y la ejecución. En Linux se usa `sudo` si no pide contraseña, o la ventana de contraseña del escritorio (`pkexec`); en macOS, la del sistema. Si una orden falla con «Acceso denegado», SARA les sugiere a las IA repetirla como administrador en vez de rendirse. (Alternativa: arrancar SARA con *Ejecutar como administrador*; entonces todas las órdenes tienen esos permisos.)
 
 Seguridad, siempre activa:
 

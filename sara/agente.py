@@ -18,6 +18,11 @@ Capas de seguridad:
      y no se permite escribir en un fichero los marcadores de secretos ocultos: así un
      agente no puede machacar tus claves al reescribir un fichero que leyó redactado.
   5. Los comandos se ejecutan sin las claves de API de SARA en su entorno.
+  6. Una orden solo corre como ADMINISTRADOR si la acción lo pide expresamente
+     ("administrador": true). Eso siempre se aprueba en SARA (también en modo autónomo)
+     y después el sistema vuelve a preguntar: en Windows con su ventana de permisos (UAC).
+     El proceso elevado solo ejecuta el script si su huella SHA-256 coincide con la que
+     SARA preparó y si no ha caducado, así que nadie puede colarle otra orden.
 
 Solo biblioteca estándar.
 """
@@ -26,19 +31,24 @@ from __future__ import annotations
 import base64
 import fnmatch
 import getpass
+import hashlib
 import html as html_mod
 import os
 import platform
 import re
+import shlex
 import shutil
 import signal
 import subprocess
 import sys
+import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import documentos
@@ -127,7 +137,81 @@ def entorno() -> dict:
     except Exception:  # noqa: BLE001
         usuario = ""
     return {"sistema": nombre, "version": platform.release(), "shell": shell, "es_windows": es_windows,
-            "es_wsl": es_wsl, "usuario": usuario, "inicio": str(Path.home()), "python": sys.executable}
+            "es_wsl": es_wsl, "usuario": usuario, "inicio": str(Path.home()), "python": sys.executable,
+            "administrador": proceso_administrador(), "elevacion": metodo_elevacion()}
+
+
+# --------------------------------------------------------------------------- permisos de administrador
+ESPERA_PERMISO_S = 120   # tiempo para responder a la ventana de permisos del sistema (UAC o contraseña)
+_CACHE_ELEVACION: dict = {}
+# Salidas que delatan que a la orden le faltaban permisos (Windows en español/inglés y Unix).
+_NEGADO = re.compile(
+    r"acceso denegado|se deneg[oó] el acceso|access (is )?denied|requires? elevation|requiere elevaci[oó]n|"
+    r"privilegios de administrador|administrator privileges|run as administrator|ejecutar como administrador|"
+    r"0x80070005|unauthorizedaccessexception|permissiondenied|permission denied|permiso denegado|"
+    r"operation not permitted|operaci[oó]n no permitida|must be (run as )?root|are you root|requires root|"
+    r"se requieren privilegios", re.I)
+# Pedir la elevación DENTRO de la orden no funciona aquí: no hay terminal para la contraseña y SARA
+# no vería la salida de la ventana nueva. Para eso está "administrador": true.
+_RUNAS_DENTRO = re.compile(r"-verb\s+['\"]?runas\b|\brunas(\.exe)?\s+/|\bgsudo\b", re.I)
+_SUDO_DENTRO = re.compile(r"(^\s*|[;&|(\n]\s*|\b(then|do|else)\s+)(sudo|doas|pkexec)\b", re.I)
+
+
+def _verdadero(v) -> bool:
+    if isinstance(v, str):
+        return v.strip().lower() in ("true", "1", "si", "sí", "yes", "y", "s")
+    return isinstance(v, (bool, int)) and bool(v)
+
+
+def es_admin(accion: dict) -> bool:
+    """¿La acción pide ejecutarse con permisos de administrador?"""
+    return (accion or {}).get("herramienta") == "ejecutar" and _verdadero((accion or {}).get("administrador"))
+
+
+def proceso_administrador() -> bool:
+    """¿SARA ya se ejecuta con permisos de administrador (Windows elevado o root)?"""
+    try:
+        if platform.system() == "Windows":
+            import ctypes
+            return bool(ctypes.windll.shell32.IsUserAnAdmin())  # type: ignore[attr-defined]
+        return os.geteuid() == 0
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def metodo_elevacion() -> str | None:
+    """Cómo conseguir permisos de administrador para una orden.
+
+    'ya' (SARA ya los tiene) · 'uac' (Windows: ventana de permisos) · 'sudo' (sudo sin contraseña) ·
+    'pkexec' (Linux con escritorio: ventana de contraseña) · 'macos' (ventana de contraseña) · None (no se puede).
+    """
+    ahora = time.monotonic()
+    guardado = _CACHE_ELEVACION.get("valor")
+    if guardado and ahora - guardado[0] < 60:
+        return guardado[1]
+    valor = _detectar_elevacion()
+    _CACHE_ELEVACION["valor"] = (ahora, valor)
+    return valor
+
+
+def _detectar_elevacion() -> str | None:
+    if proceso_administrador():
+        return "ya"
+    sistema = platform.system()
+    if sistema == "Windows":
+        return "uac"
+    if sistema == "Darwin":
+        return "macos" if shutil.which("osascript") else None
+    if shutil.which("sudo"):
+        try:
+            r = subprocess.run(["sudo", "-n", "true"], stdin=subprocess.DEVNULL, capture_output=True, timeout=5)
+            if r.returncode == 0:
+                return "sudo"
+        except (OSError, subprocess.SubprocessError):
+            pass
+    if shutil.which("pkexec") and (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        return "pkexec"
+    return None
 
 
 def carpeta_defecto() -> Path:
@@ -220,7 +304,8 @@ def validar_accion(accion: dict) -> tuple[bool, str]:
             return False, (f"«{campo}» contiene un secreto oculto ({next(m for m in MARCADORES_SECRETO if m in valor)}): "
                            "escribirlo machacaría el valor real. Edita solo los fragmentos sin secretos.")
     if h == "ejecutar":
-        return validar_comando(accion["comando"])
+        ok, motivo = validar_comando(accion["comando"])
+        return _validar_elevacion(accion) if ok else (ok, motivo)
     if h == "web":
         u = urllib.parse.urlparse(str(accion["url"]).strip())
         if u.scheme not in ("http", "https") or not u.netloc:
@@ -231,6 +316,17 @@ def validar_accion(accion: dict) -> tuple[bool, str]:
         return False, "crear_documento admite .docx, .pdf, .html, .md o .txt"
     if h == "crear_hoja" and Path(str(accion["ruta"])).suffix.lower() not in documentos.FORMATOS_HOJA:
         return False, "crear_hoja admite .xlsx o .csv"
+    return True, "ok"
+
+
+def _validar_elevacion(accion: dict) -> tuple[bool, str]:
+    comando = str(accion.get("comando") or "")
+    if _RUNAS_DENTRO.search(comando):
+        return False, ("pedir permisos de administrador dentro de la orden (RunAs) no funciona: SARA no vería el resultado. "
+                       'Propón la orden sin RunAs y con "administrador": true; SARA se los pedirá al usuario')
+    if _SUDO_DENTRO.search(comando) and not proceso_administrador():
+        return False, ("sudo dentro de la orden no funciona aquí: no hay terminal para la contraseña. "
+                       'Quita sudo y pon "administrador": true; SARA se los pedirá al usuario')
     return True, "ok"
 
 
@@ -251,6 +347,8 @@ def requiere_aprobacion(accion: dict, modo: str) -> bool:
     if not es_modificacion(accion):
         return False
     h = accion.get("herramienta")
+    if es_admin(accion):
+        return True   # lo que corre como administrador se confirma siempre, en cualquier modo
     if modo == "autonomo":
         return h == "borrar" and bool(accion.get("_es_carpeta"))  # borrar carpetas enteras siempre se confirma
     if modo == "ficheros":
@@ -280,7 +378,7 @@ def describir(accion: dict) -> str:
     if h == "crear_hoja":
         return f"Crear la hoja {a.get('ruta')} ({len(a.get('filas') or [])} filas)"
     if h == "ejecutar":
-        return f"Ejecutar: {a.get('comando')}"
+        return f"Ejecutar como administrador: {a.get('comando')}" if es_admin(a) else f"Ejecutar: {a.get('comando')}"
     if h == "web":
         return f"Leer la página {a.get('url')}" + (f" y guardarla en {a.get('guardar_en')}" if a.get("guardar_en") else "")
     if h == "buscar_web":
@@ -624,35 +722,224 @@ def limpiar_clixml(texto: str) -> str:
     return re.sub(r"_x000D__x000A_|_x000A_", "\n", limpio).strip()
 
 
-def _ejecutar(carpeta: Carpeta, comando: str, **_) -> str:
+class _Agotado(Exception):
+    """El proceso superó su tiempo; lleva la salida parcial."""
+    def __init__(self, out: bytes, err: bytes):
+        super().__init__("tiempo agotado")
+        self.parcial = (_decodificar(out) + _decodificar(err))[-3000:]
+
+
+def _lanzar(orden: list[str], cwd: str, env: dict, timeout: int) -> tuple[int, bytes, bytes]:
+    if platform.system() == "Windows":
+        extra = {"creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)}
+    else:
+        extra = {"start_new_session": True}
+    proc = subprocess.Popen(orden, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            env=env, **extra)
+    try:
+        out, err = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _matar(proc)
+        out, err = proc.communicate()
+        raise _Agotado(out or b"", err or b"") from None
+    return proc.returncode, out or b"", err or b""
+
+
+def _formatear(codigo: int, salida: str, errores: str, nota: str = "") -> str:
+    if errores.strip():
+        salida += "\n[errores]\n" + errores
+    if len(salida) > MAX_SALIDA:
+        salida = salida[:MAX_SALIDA] + f"\n… (salida recortada; tenía {len(salida)} caracteres)"
+    return f"[código de salida {codigo}]{nota}\n{salida}".rstrip()
+
+
+def _pista_permisos() -> str:
+    metodo = metodo_elevacion()
+    if metodo == "ya":
+        return ""
+    if metodo:
+        return ('[SARA] Parece que a esta orden le faltan permisos de administrador. Si de verdad los necesita, '
+                'propón la misma orden con "administrador": true: SARA se los pedirá al usuario.')
+    return ("[SARA] Parece que a esta orden le faltan permisos de administrador y en este equipo SARA no puede "
+            "pedirlos (habría que arrancar SARA como administrador o con sudo). Explícaselo al usuario o busca otra vía.")
+
+
+def _ejecutar(carpeta: Carpeta, comando: str, administrador=None, **_) -> str:
     ok, motivo = validar_comando(comando)
     if not ok:
         raise ErrorAccion(motivo)
     env = {k: v for k, v in os.environ.items() if k not in carpeta.excluir_env}
     env["SARA_AGENTE"] = "1"
+    elevar = _verdadero(administrador)
+    if elevar and not proceso_administrador():
+        return _ejecutar_elevado(carpeta, comando, env)
     if platform.system() == "Windows":
         orden = orden_powershell(comando)
-        extra = {"creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)}
     else:
         bash = shutil.which("bash")
         orden = [bash, "-c", comando] if bash else ["/bin/sh", "-c", comando]
-        extra = {"start_new_session": True}
-    proc = subprocess.Popen(orden, cwd=str(carpeta.raiz), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE, env=env, **extra)
     try:
-        out, err = proc.communicate(timeout=carpeta.timeout)
-    except subprocess.TimeoutExpired:
-        _matar(proc)
-        out, err = proc.communicate()
-        parcial = (_decodificar(out or b"") + _decodificar(err or b""))[-3000:]
-        raise ErrorAccion(f"el comando superó el límite de {carpeta.timeout} s y se detuvo. Última salida:\n{parcial}") from None
-    salida = _decodificar(out or b"")
-    errores = limpiar_clixml(_decodificar(err or b""))
-    if errores.strip():
-        salida += "\n[errores]\n" + errores
-    if len(salida) > MAX_SALIDA:
-        salida = salida[:MAX_SALIDA] + f"\n… (salida recortada; tenía {len(salida)} caracteres)"
-    return f"[código de salida {proc.returncode}]\n{salida}".rstrip()
+        codigo, out, err = _lanzar(orden, str(carpeta.raiz), env, carpeta.timeout)
+    except _Agotado as e:
+        raise ErrorAccion(f"el comando superó el límite de {carpeta.timeout} s y se detuvo. Última salida:\n{e.parcial}") from None
+    salida = _decodificar(out)
+    errores = limpiar_clixml(_decodificar(err))
+    texto = _formatear(codigo, salida, errores, " · como administrador" if elevar else "")
+    if not elevar and (codigo != 0 or errores.strip()) and _NEGADO.search(salida + "\n" + errores):
+        pista = _pista_permisos()
+        if pista:
+            texto += "\n\n" + pista
+    return texto
+
+
+# ---------------------------------------------------------------- ejecución con permisos de administrador
+def _ejecutar_elevado(carpeta: Carpeta, comando: str, env: dict) -> str:
+    metodo = metodo_elevacion()
+    if metodo == "uac":
+        return _ejecutar_uac(carpeta, comando, env)
+    orden = orden_elevada_unix(metodo, comando, str(carpeta.raiz))
+    if orden is None:
+        raise ErrorAccion("esta orden necesita permisos de administrador y en este equipo SARA no puede pedirlos: "
+                          "arranca SARA como administrador (o con sudo) o hazlo tú a mano.")
+    espera = carpeta.timeout + (ESPERA_PERMISO_S if metodo in ("pkexec", "macos") else 0)
+    try:
+        codigo, out, err = _lanzar(orden, str(carpeta.raiz), env, espera)
+    except _Agotado as e:
+        raise ErrorAccion(f"se acabó el tiempo ({espera} s) esperando el permiso de administrador o la orden. "
+                          f"Última salida:\n{e.parcial}") from None
+    salida, errores = _decodificar(out), _decodificar(err)
+    cancelado = ((metodo == "pkexec" and codigo in (126, 127)
+                  and re.search(r"not authorized|dismissed|no autorizad|cancel", errores, re.I))
+                 or (metodo == "macos" and "-128" in errores))
+    if cancelado:
+        raise ErrorAccion("no diste permiso de administrador (cancelaste la ventana o la contraseña no era válida), "
+                          "así que no se ha ejecutado nada.")
+    return _formatear(codigo, salida, errores, " · como administrador")
+
+
+def orden_elevada_unix(metodo: str | None, comando: str, cwd: str) -> list[str] | None:
+    shell = shutil.which("bash") or "/bin/sh"
+    if metodo == "sudo":
+        return ["sudo", "-n", "--", shell, "-c", comando]
+    if metodo == "pkexec":
+        return ["pkexec", shell, "-c", f"cd {shlex.quote(cwd)} && {comando}"]
+    if metodo == "macos":
+        texto = f"cd {shlex.quote(cwd)} && {comando}"
+        literal = '"' + texto.replace("\\", "\\\\").replace('"', '\\"') + '"'
+        return ["osascript", "-e", f"do shell script {literal} with administrator privileges"]
+    return None
+
+
+def _literal_ps(s: str) -> str:
+    return "'" + str(s).replace("'", "''") + "'"
+
+
+def _ticks_net(dt: datetime) -> int:
+    """Instante en «ticks» de .NET (100 ns desde el año 1): PowerShell lo compara sin interpretar fechas."""
+    return (dt - datetime(1, 1, 1, tzinfo=timezone.utc)) // timedelta(microseconds=1) * 10
+
+
+def scripts_uac(comando: str, cwd: str, dir_tmp: str, timeout_s: int, ahora: datetime | None = None,
+                espera_s: int = ESPERA_PERMISO_S, simular: bool = False) -> dict:
+    """Prepara una orden para Windows con permisos de administrador.
+
+    - interior: lo que corre ya elevado. Si ha caducado (nadie respondió a tiempo a la ventana) no hace nada;
+      si no, ejecuta la orden igual que una normal y deja salida, errores y código en dir_tmp.
+    - huella: SHA-256 del interior. El proceso elevado lee el script del disco y solo lo ejecuta si su huella
+      coincide, así que nada puede cambiarlo entre que SARA lo escribe y Windows lo eleva.
+    - lanzador: lo que corre SARA (sin permisos): pide la elevación (Start-Process -Verb RunAs) y espera.
+      `simular` quita el -Verb RunAs para poder probar todo el camino sin ventana de permisos.
+    """
+    ahora = ahora or datetime.now(timezone.utc)
+    limite = _ticks_net(ahora + timedelta(seconds=espera_s))
+    argumentos_orden = " ".join(orden_powershell(comando)[1:])   # -NoProfile … -EncodedCommand <base64>
+    interior = (
+        "$ErrorActionPreference = 'Stop'\n"
+        f"$d = {_literal_ps(dir_tmp)}\n"
+        "function Fin($n, $v) { [IO.File]::WriteAllText((Join-Path $d $n), [string]$v) }\n"
+        f"if ([DateTime]::UtcNow.Ticks -gt {limite}) {{ Fin 'caducada.txt' 1; exit 3 }}\n"
+        "try {\n"
+        f"  $p = Start-Process -FilePath 'powershell.exe' -ArgumentList {_literal_ps(argumentos_orden)} "
+        f"-WorkingDirectory {_literal_ps(cwd)} -RedirectStandardOutput (Join-Path $d 'salida.txt') "
+        "-RedirectStandardError (Join-Path $d 'errores.txt') -NoNewWindow -PassThru\n"
+        "  $null = $p.Handle\n"
+        f"  if (-not $p.WaitForExit({int(timeout_s) * 1000})) {{\n"
+        "    & cmd.exe /c ('taskkill /T /F /PID ' + $p.Id + ' >nul 2>nul')\n"
+        "    Fin 'tiempo.txt' 1; $c = 124\n"
+        "  } else { $p.WaitForExit(); $c = $p.ExitCode }\n"
+        "} catch {\n"
+        "  Fin 'fallo.txt' $_.Exception.Message; $c = 1\n"
+        "}\n"
+        "Fin 'codigo.txt' $c\n"
+        "exit $c\n")
+    ruta = os.path.join(dir_tmp, "orden.ps1")
+    huella = hashlib.sha256(interior.encode("utf-8")).hexdigest().upper()
+    elevado = (f"$f={_literal_ps(ruta)};$t=[IO.File]::ReadAllText($f,[Text.Encoding]::UTF8);"
+               "$h=[BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash("
+               "[Text.Encoding]::UTF8.GetBytes($t))).Replace('-','');"
+               f"if($h -ne '{huella}'){{exit 9}};& ([ScriptBlock]::Create($t));exit $LASTEXITCODE")
+    args_elevado = ("-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand "
+                    + base64.b64encode(elevado.encode("utf-16-le")).decode("ascii"))
+    verbo = "" if simular else "-Verb RunAs "
+    lanzador = (
+        "try {\n"
+        f"  $p = Start-Process -FilePath 'powershell.exe' {verbo}-WindowStyle Hidden -Wait -PassThru -ErrorAction Stop "
+        f"-ArgumentList '{args_elevado}'\n"
+        "} catch {\n"
+        "  $e = $_.Exception; $n = 0\n"
+        "  while ($e) { if ($e -is [ComponentModel.Win32Exception]) { $n = $e.NativeErrorCode }; $e = $e.InnerException }\n"
+        "  if ($n -eq 1223 -or \"$($_.Exception.Message)\" -match 'cancel') "
+        "{ [Console]::Error.WriteLine('SARA_UAC_RECHAZADO'); exit 1223 }\n"
+        "  [Console]::Error.WriteLine('SARA_UAC_ERROR ' + $_.Exception.Message); exit 1\n"
+        "}\n"
+        "$c = 0; try { if ($null -ne $p.ExitCode) { $c = [int]$p.ExitCode } } catch { }\n"
+        "exit $c\n")
+    return {"interior": interior, "ruta": ruta, "huella": huella, "lanzador": lanzador, "args_elevado": args_elevado}
+
+
+def _ejecutar_uac(carpeta: Carpeta, comando: str, env: dict, simular: bool = False) -> str:
+    dir_tmp = tempfile.mkdtemp(prefix="sara-admin-")
+    try:
+        s = scripts_uac(comando, str(carpeta.raiz), dir_tmp, carpeta.timeout, simular=simular)
+        with open(s["ruta"], "wb") as f:      # binario: sin cambiar los saltos de línea (la huella es de estos bytes)
+            f.write(s["interior"].encode("utf-8"))
+        espera = ESPERA_PERMISO_S + carpeta.timeout + 30
+        try:
+            codigo, _, err = _lanzar(orden_powershell(s["lanzador"]), str(carpeta.raiz), env, espera)
+        except _Agotado:
+            raise ErrorAccion(f"se acabó el tiempo ({espera} s) esperando la ventana de permisos de Windows o la orden. "
+                              "Si la ventana sigue abierta, pulsa «No»: ya no ejecutaría nada.") from None
+        return leer_resultado_uac(dir_tmp, codigo, _decodificar(err))
+    finally:
+        shutil.rmtree(dir_tmp, ignore_errors=True)
+
+
+def leer_resultado_uac(dir_tmp: str, codigo_lanzador: int, errores_lanzador: str) -> str:
+    d = Path(dir_tmp)
+
+    def leer(nombre: str) -> str:
+        p = d / nombre
+        return _decodificar(p.read_bytes()).lstrip("﻿") if p.exists() else ""
+
+    if (d / "codigo.txt").exists():
+        try:
+            codigo = int(leer("codigo.txt").strip() or "1")
+        except ValueError:
+            codigo = 1
+        errores = limpiar_clixml(leer("errores.txt"))
+        if (d / "fallo.txt").exists():
+            errores = (errores + "\n" + leer("fallo.txt")).strip()
+        if (d / "tiempo.txt").exists():
+            errores = (errores + "\nLa orden superó el límite de tiempo y se detuvo.").strip()
+        return _formatear(codigo, leer("salida.txt"), errores, " · como administrador")
+    if (d / "caducada.txt").exists():
+        raise ErrorAccion("diste permiso en la ventana de Windows cuando la orden ya había caducado: no se ha ejecutado nada.")
+    if codigo_lanzador == 1223 or "SARA_UAC_RECHAZADO" in errores_lanzador:
+        raise ErrorAccion("no diste permiso en la ventana de Windows (UAC), así que no se ha ejecutado nada.")
+    if codigo_lanzador == 9:
+        raise ErrorAccion("la orden preparada cambió antes de ejecutarse; por seguridad no se ha ejecutado.")
+    detalle = limpiar_clixml(errores_lanzador).replace("SARA_UAC_ERROR", "").strip()
+    raise ErrorAccion("no se pudo ejecutar la orden como administrador" + (f": {detalle}" if detalle else "."))
 
 
 def _abrir(carpeta: Carpeta, objetivo: str, **_) -> str:

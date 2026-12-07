@@ -313,7 +313,7 @@ function actualizarOpciones() {
   if (agenteActivo()) {
     const modo = $("#agente-modo").value;
     $("#aviso-privacidad").textContent = modo === "autonomo"
-      ? "Modo autónomo: SARA actuará en tu equipo sin preguntar (lo peligroso sigue bloqueado)."
+      ? "Modo autónomo: SARA actuará sin preguntar, salvo lo que necesite permisos de administrador. Lo peligroso sigue bloqueado."
       : modo === "ficheros" ? "SARA creará y editará ficheros en esa carpeta sin preguntar; comandos, borrados y abrir programas te los pedirá antes."
       : "SARA te enseñará cada cambio en tu equipo y esperará a que lo apruebes.";
   }
@@ -1594,8 +1594,16 @@ const MODOS_AGENTE = { preguntar: "te pregunta antes de cada cambio", ficheros: 
 const ESTADO_PASO = {
   ejecutada: ["Hecho", "ok"], fallida: ["Falló", "error"], pendiente: ["Espera tu decisión", "aviso"],
   aprobada: ["Aprobado", "acento"], ejecutando: ["En marcha", "acento"], descartada: ["No aprobado", ""],
-  bloqueada: ["Bloqueado por seguridad", "error"], rechazada: ["Rechazado por la jueza", "aviso"],
-  respondida: ["Respondido", "ok"], final: ["Terminado", "ok"],
+  bloqueada: ["Bloqueado por seguridad", "error"], invalida: ["No válido", "aviso"],
+  rechazada: ["Rechazado por la jueza", "aviso"], respondida: ["Respondido", "ok"], final: ["Terminado", "ok"],
+};
+const AVISO_ADMIN = {
+  uac: "Al aprobar, Windows te mostrará su ventana de permisos («¿Quieres permitir que esta aplicación haga cambios?», " +
+       "de Windows PowerShell): pulsa «Sí» para que se ejecute.",
+  sudo: "Se ejecutará con sudo, sin pedir contraseña.",
+  pkexec: "Al aprobar, el sistema te pedirá tu contraseña.",
+  macos: "Al aprobar, macOS te pedirá tu contraseña.",
+  ya: "SARA ya se está ejecutando como administrador.",
 };
 
 function agenteActivo() { return Estado.agenteDisponible && !!Estado.agente.activo; }
@@ -1651,6 +1659,10 @@ function agenteCab(exp) {
 }
 
 function porQue(p) {
+  if (p.herramienta === "rechazo") {
+    return `La jueza${p.jueza ? ", " + h(p.jueza) + "," : ""} rechazó todas las propuestas` +
+      (p.motivo ? ": " + h(p.motivo.replace(/[.\s]+$/, "")) + "." : ".");
+  }
   const elegida = (p.propuestas || []).find(q => q.etiqueta === p.elegida);
   const partes = [];
   if (elegida && elegida.pensamiento) partes.push(h(elegida.pensamiento.replace(/[.\s]+$/, "")) + ".");
@@ -1664,7 +1676,13 @@ function porQue(p) {
 function detalleAccion(p) {
   const a = p.argumentos || {};
   switch (p.herramienta) {
-    case "ejecutar": return `<pre class="comando">${h(a.comando || "")}</pre>`;
+    case "ejecutar": {
+      const pre = `<pre class="comando">${h(a.comando || "")}</pre>`;
+      if (!a.administrador || p.estado !== "pendiente") return pre;
+      const metodo = ((Estado.entornoAgente || {}).entorno || {}).elevacion;
+      const aviso = AVISO_ADMIN[metodo] || "En este equipo SARA no puede pedir permisos de administrador: la orden fallará.";
+      return pre + `<p class="aviso-admin">${ICONOS.aviso}<span><strong>Con permisos de administrador.</strong> ${h(aviso)}</span></p>`;
+    }
     case "editar": return `<div class="cambio"><div><span>Quita</span><pre>${h(a.buscar || "")}</pre></div>` +
       `<div><span>Pone</span><pre>${h(a.reemplazar || "")}</pre></div></div>`;
     case "escribir": case "crear_documento":
@@ -1694,12 +1712,13 @@ function pintarPendiente(p, tid) {
         <button type="button" class="secundario pequeno" data-ag="detener" ${ids}>Terminar aquí</button></div>
     </div>`;
   }
-  return `<div class="agente-pendiente">
-    <p class="pendiente-titulo">SARA quiere hacer esto en tu equipo. ¿Lo apruebas?</p>
+  const admin = p.herramienta === "ejecutar" && (p.argumentos || {}).administrador;
+  return `<div class="agente-pendiente${admin ? " admin" : ""}">
+    <p class="pendiente-titulo">${admin ? "SARA quiere ejecutar esto como administrador. ¿Lo apruebas?" : "SARA quiere hacer esto en tu equipo. ¿Lo apruebas?"}</p>
     ${detalleAccion(p)}
     <div class="arreglo-botones">
       <button type="button" class="primario pequeno" data-ag="aprobar" ${ids}>Aprobar</button>
-      <button type="button" class="secundario pequeno" data-ag="todo" ${ids} title="Aprueba esto y lo que quede de esta tarea sin volver a preguntar">Aprobar todo lo que queda</button>
+      <button type="button" class="secundario pequeno" data-ag="todo" ${ids} title="Aprueba esto y lo que quede de esta tarea sin volver a preguntar (salvo órdenes como administrador y borrar carpetas)">Aprobar todo lo que queda</button>
       <button type="button" class="peligro pequeno" data-ag="no" ${ids}>No aprobar</button>
     </div>
   </div>`;
@@ -1709,17 +1728,18 @@ function filaPaso(p, tid, conPropuestas) {
   const [nombre, clase] = ESTADO_PASO[p.estado] || [p.estado, ""];
   const pq = porQue(p);
   let extra = "";
+  const rechazo = p.herramienta === "rechazo";
   if (p.estado === "pendiente") extra = pintarPendiente(p, tid);
-  else if (p.resultado && p.herramienta !== "terminar") {
+  else if (p.resultado && p.herramienta !== "terminar" && !rechazo) {
     extra = `<details class="paso-resultado"><summary>${p.estado === "respondida" ? "Tu respuesta" : "Ver resultado"}</summary><pre>${h(recortar(p.resultado, 6000))}</pre></details>`;
   }
-  if (conPropuestas && (p.propuestas || []).length > 1) {
+  if ((conPropuestas || rechazo) && (p.propuestas || []).length > 1) {
     extra += `<ul class="propuestas-paso">${p.propuestas.map(q => `<li><strong>${h(q.etiqueta)}</strong>${q.modelo ? ` (${h(q.modelo)})` : ""}: ` +
       `${q.valida ? h(q.descripcion || q.herramienta || "") : `<span class="invalida">no válida: ${h(q.motivo || "")}</span>`}` +
       `${q.etiqueta === p.elegida ? " " + chip("elegida", "ok") : ""}</li>`).join("")}</ul>`;
   }
   return `<li class="paso-agente ${h(p.estado)}">
-    <div class="paso-linea"><span class="paso-n">${p.n}</span><span class="paso-desc">${h(p.descripcion || "")}</span>${chip(nombre, clase)}</div>
+    <div class="paso-linea"><span class="paso-n">${p.n}</span><span class="paso-desc">${h(rechazo ? "Ninguna propuesta sirvió" : p.descripcion || "")}</span>${chip(nombre, clase)}</div>
     ${pq ? `<p class="paso-porque">${pq}</p>` : ""}${extra}
   </li>`;
 }
