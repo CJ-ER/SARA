@@ -422,20 +422,19 @@ class TestApiAgente(unittest.TestCase):
 
 
 class TestArranque(unittest.TestCase):
-    """Si el puerto está ocupado o reservado (Windows 10013), SARA prueba el siguiente."""
+    """Windows reserva bloques de puertos (10013): SARA busca otro y lo recuerda."""
 
-    def test_puerto_reservado_en_windows_pasa_al_siguiente(self):
+    def _falso(self, reservados, intentos):
         import errno as _errno
-        from sara import api
-        intentos = []
 
         class ServidorFalso:
             def __init__(self, direccion, manejador):
                 intentos.append(direccion[1])
-                if len(intentos) == 1:
+                if direccion[1] in reservados:
                     e = PermissionError(_errno.EACCES, "Intento de acceso a un socket no permitido")
                     e.winerror = 10013
                     raise e
+                self.server_address = (direccion[0], direccion[1] or 51234)
                 self.daemon_threads = False
 
             def serve_forever(self, poll_interval=0.5):
@@ -443,12 +442,40 @@ class TestArranque(unittest.TestCase):
 
             def server_close(self):
                 pass
+        return ServidorFalso
 
-        s = _sistema()
-        with mock.patch.object(api, "ThreadingHTTPServer", ServidorFalso), \
-             mock.patch.object(s, "iniciar_planificador", lambda: None):
-            api.servir(s, "127.0.0.1", 8765, abrir=False)
-        self.assertEqual(intentos, [8765, 8766])
+    def _arrancar(self, s, reservados, puerto=None):
+        from sara import api
+        intentos = []
+        with mock.patch.object(api, "ThreadingHTTPServer", self._falso(reservados, intentos)), \
+             mock.patch.object(s, "iniciar_planificador", lambda: None), \
+             mock.patch.dict(os.environ, {"SARA_PUERTO": "", "PORT": ""}):
+            api.servir(s, "127.0.0.1", puerto, abrir=False)
+        return intentos
+
+    def test_puerto_ocupado_pasa_al_siguiente(self):
+        self.assertEqual(self._arrancar(_sistema(), {8765}), [8765, 8766])
+
+    def test_zona_entera_reservada_usa_otra_zona(self):
+        intentos = self._arrancar(_sistema(), set(range(8765, 8776)))
+        self.assertEqual(intentos[-1], 18765)
+
+    def test_ultimo_recurso_puerto_del_sistema(self):
+        todo = set(range(8765, 8776)) | {b + i for b in (18765, 28765, 38765) for i in range(5)}
+        self.assertEqual(self._arrancar(_sistema(), todo)[-1], 0)
+
+    def test_recuerda_el_puerto_que_funciono(self):
+        tmp = tempfile.mkdtemp()
+        s = Sara(cfg=Config(), bd=BD(os.path.join(tmp, "sara.db")), autodetectar=False)
+        self._arrancar(s, set(range(8765, 8776)))
+        self.assertEqual(Path(tmp, "puerto.txt").read_text().strip(), "18765")
+        intentos = self._arrancar(s, set(range(8765, 8776)))
+        self.assertEqual(intentos[0], 18765)          # al siguiente arranque va directo
+        self.assertEqual(len(intentos), 1)
+
+    def test_puerto_elegido_a_mano_no_busca_otras_zonas(self):
+        with self.assertRaises(SystemExit):
+            self._arrancar(_sistema(), set(range(9000, 9011)), puerto=9000)
 
     def test_otros_errores_no_se_ocultan(self):
         from sara import api
@@ -457,7 +484,6 @@ class TestArranque(unittest.TestCase):
             def __init__(self, direccion, manejador):
                 raise OSError(99, "otra cosa")
 
-        s = _sistema()
         with mock.patch.object(api, "ThreadingHTTPServer", ServidorRoto):
             with self.assertRaises(OSError):
-                api.servir(s, "127.0.0.1", 8765, abrir=False)
+                api.servir(_sistema(), "127.0.0.1", 8765, abrir=False)

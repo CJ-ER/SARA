@@ -562,9 +562,76 @@ def abrir_navegador(url: str) -> None:
     threading.Timer(0.8, abrir).start()
 
 
+def _puerto_no_disponible(e: OSError) -> bool:
+    """Ocupado (EADDRINUSE / 10048) o, en Windows, reservado o tomado en exclusiva (10013, WSAEACCES)."""
+    return (e.errno in (errno.EADDRINUSE, errno.EACCES, getattr(errno, "WSAEADDRINUSE", -1), 10048)
+            or getattr(e, "winerror", None) in (10048, 10013))
+
+
+def _abrir_puerto(sistema: Sara, host: str, puerto: int, manejador, explicito: bool = False):
+    """Abre el servidor en un puerto que se pueda usar.
+
+    Windows reserva bloques enteros de puertos para WSL, Hyper-V o Docker, y esos bloques cambian
+    con cada arranque del equipo. Si el puerto habitual y sus vecinos no se pueden usar, se prueban
+    otras zonas y, como último recurso, un puerto libre que asigna el sistema. El puerto que funcione
+    se recuerda en data/puerto.txt para que la dirección de SARA no cambie en cada arranque.
+    """
+    recordatorio = None
+    if sistema.bd.ruta and sistema.bd.ruta != ":memory:":
+        recordatorio = Path(sistema.bd.ruta).parent / "puerto.txt"
+    candidatos: list[int] = []
+    if not explicito and recordatorio and recordatorio.is_file():
+        try:
+            candidatos.append(int(recordatorio.read_text(encoding="utf-8").strip()))
+        except ValueError:
+            pass
+    candidatos += [puerto + i for i in range(11)]
+    if not explicito:
+        candidatos += [base + i for base in (18765, 28765, 38765) for i in range(5)] + [0]
+    fallidos: list[int] = []
+    for candidato in dict.fromkeys(candidatos):
+        try:
+            servidor = ThreadingHTTPServer((host, candidato), manejador)
+        except OSError as e:
+            if not _puerto_no_disponible(e):
+                raise
+            fallidos.append(candidato)
+            continue
+        elegido = servidor.server_address[1]
+        if fallidos:
+            print(f"[SARA] Los puertos {_rangos(fallidos)} no están disponibles (otro programa los usa o Windows los "
+                  f"tiene reservados); uso el {elegido}.", file=sys.stderr)
+        if recordatorio and not explicito:
+            try:
+                if elegido == puerto:
+                    recordatorio.unlink(missing_ok=True)   # el habitual vuelve a funcionar
+                else:
+                    recordatorio.write_text(str(elegido), encoding="utf-8")
+            except OSError:
+                pass
+        return servidor, elegido
+    return None, puerto
+
+
+def _rangos(puertos: list[int]) -> str:
+    partes, inicio, previo = [], None, None
+    for p in sorted(set(puertos)):
+        if inicio is None:
+            inicio = previo = p
+        elif p == previo + 1:
+            previo = p
+        else:
+            partes.append(f"{inicio}-{previo}" if previo != inicio else str(inicio))
+            inicio = previo = p
+    if inicio is not None:
+        partes.append(f"{inicio}-{previo}" if previo != inicio else str(inicio))
+    return ", ".join(partes)
+
+
 def servir(sistema: Sara, host: str | None = None, puerto: int | None = None, abrir: bool | None = None) -> None:
     cfg = sistema.cfg
     host = host or cfg["servidor"]["host"]
+    explicito = bool(puerto or os.environ.get("SARA_PUERTO") or os.environ.get("PORT"))
     puerto = int(puerto or cfg["servidor"]["puerto"])
     abrir = cfg["servidor"].get("abrir_navegador", True) if abrir is None else abrir
     local = host in ("127.0.0.1", "localhost", "::1")
@@ -575,23 +642,9 @@ def servir(sistema: Sara, host: str | None = None, puerto: int | None = None, ab
 
     app = Aplicacion(sistema)
     manejador = crear_manejador(app)
-    servidor = None
-    for intento in range(11):
-        try:
-            servidor = ThreadingHTTPServer((host, puerto + intento), manejador)
-            puerto = puerto + intento
-            break
-        except OSError as e:
-            # Ocupado (EADDRINUSE / 10048) o, en Windows, reservado o tomado en exclusiva por otro
-            # programa (10013, WSAEACCES): se prueba el siguiente puerto en vez de caerse.
-            no_disponible = (e.errno in (errno.EADDRINUSE, errno.EACCES, getattr(errno, "WSAEADDRINUSE", -1), 10048)
-                             or getattr(e, "winerror", None) in (10048, 10013))
-            if not no_disponible:
-                raise
-            print(f"[SARA] El puerto {puerto + intento} no está disponible (otra SARA abierta u otro programa "
-                  f"lo usa); pruebo el siguiente.", file=sys.stderr)
+    servidor, puerto = _abrir_puerto(sistema, host, puerto, manejador, explicito=explicito)
     if servidor is None:
-        print(f"[SARA] Los puertos {puerto}-{puerto + 10} están ocupados. Usa SARA_PUERTO=otro.", file=sys.stderr)
+        print(f"[SARA] No hay ningún puerto libre para SARA. Prueba con SARA_PUERTO=otro.", file=sys.stderr)
         sys.exit(1)
     servidor.daemon_threads = True
 
