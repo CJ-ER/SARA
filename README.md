@@ -304,4 +304,4 @@ El documento marca estas tecnologías como *propuesta técnica*, así que se pue
 
 ## Cómo citar
 
-Si usas SARA en un trabajo, cita el DOI de todas las versiones, [10.5281/zenodo.24969443](https://doi.org/10.5281/zenodo.24969443), o el de la versión 1.1.0, [10.5281/zenodo.24969444](https://doi.org/10.5281/zenodo.24969444). GitHub da la referencia completa en el botón *Cite this repository*, a partir de [`CITATION.cff`](CITATION.cff). Cada versión publicada se archiva en Zenodo con su propio DOI.
+Si usas SARA en un trabajo, cita el DOI de todas las versiones, [10.5281/zenodo.24969443](https://doi.org/10.5281/zenodo.24969443), o el de la versión 1.2.0, [10.5281/zenodo.24972433](https://doi.org/10.5281/zenodo.24972433). GitHub da la referencia completa en el botón *Cite this repository*, a partir de [`CITATION.cff`](CITATION.cff). Cada versión publicada se archiva en Zenodo con su propio DOI.

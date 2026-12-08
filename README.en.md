@@ -127,6 +127,6 @@ The code is pure Python standard library with SQLite. Start from `sara/core.py` 
 
 ## How to cite
 
-Use the DOI of all versions, [10.5281/zenodo.24969443](https://doi.org/10.5281/zenodo.24969443), or the one of version 1.1.0, [10.5281/zenodo.24969444](https://doi.org/10.5281/zenodo.24969444). GitHub's *Cite this repository* button gives the reference from [`CITATION.cff`](CITATION.cff).
+Use the DOI of all versions, [10.5281/zenodo.24969443](https://doi.org/10.5281/zenodo.24969443), or the one of version 1.2.0, [10.5281/zenodo.24972433](https://doi.org/10.5281/zenodo.24972433). GitHub's *Cite this repository* button gives the reference from [`CITATION.cff`](CITATION.cff).
 
 Licence: MIT.
