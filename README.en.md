@@ -2,6 +2,8 @@
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24969443.svg)](https://doi.org/10.5281/zenodo.24969443) · [Versión en español](README.md)
 
+**Try it without installing anything:** [sara-5kbe.onrender.com](https://sara-5kbe.onrender.com) (demo mode, no keys needed, interface in Spanish; the first load can take a minute while the server wakes up).
+
 Several AI models answer the same request **independently**. Then they score each other's answers **without knowing who wrote what**. A **judge elected every day** from among them reviews everything and writes one final answer. Errors **confirmed by evidence** are recorded, and a model that fails twice in a row goes through a **recovery course** before it works again.
 
 SARA stands for *Sistema de Agentes con Revisión y Aprendizaje* (agent system with review and learning). The interface and the full documentation are in Spanish; this page summarizes them.

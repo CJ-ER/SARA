@@ -2,6 +2,8 @@
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24969443.svg)](https://doi.org/10.5281/zenodo.24969443) · [English version](README.en.md)
 
+**Pruébalo sin instalar nada:** [sara-5kbe.onrender.com](https://sara-5kbe.onrender.com) (modo demostración, sin claves; la primera carga puede tardar un minuto en despertar el servidor).
+
 Varios modelos de IA responden **por separado** a la misma petición. Después se evalúan **entre sí, sin saber quién escribió qué**. Una **jueza elegida cada día** revisa el conjunto y consolida la respuesta. Los errores **verificados** se registran, y un modelo que falla dos veces seguidas pasa por un **curso de recuperación** antes de volver a trabajar.
 
 Es la implementación del *Documento fundacional v1.0* (26/11/2026). Incluye todas las etapas: 0.1 núcleo, 0.2 proveedores y evaluación, 0.3 elecciones, 0.4 revisión y aprendizaje, 0.5 memoria y control, y 1.0 plataforma.
