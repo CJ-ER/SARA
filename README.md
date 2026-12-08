@@ -24,6 +24,21 @@ Cualquiera puede usarlo con **sus propias cuentas** (OpenAI, Anthropic/Claude, G
 
 ---
 
+## ¿Funciona? Un experimento con respuestas conocidas
+
+![SARA acertó 58 de 60: una menos que la mejor IA sola y 3 más que la votación](experimento/resultados/20261208-0100/grafico.svg)
+
+60 preguntas que se pueden comprobar sin discusión (cuentas de varios pasos, contar letras, calendario, decimales y problemas con trampa), cuatro modelos baratos de OpenRouter y 0,25 USD en total:
+
+- **SARA acertó 58.** La mejor IA sola, Gemma 4 31B, 59; la votación de las trabajadoras, 55; los otros tres modelos, entre 46 y 53.
+- Con 60 preguntas ninguna diferencia con SARA es concluyente (prueba de McNemar: p = 1 frente a Gemma y p = 0,375 frente a la votación). Lo que sí se ve: SARA queda a una pregunta del mejor modelo sin saber de antemano cuál es, y por encima de los otros tres y de la votación.
+- **La jueza rescata y la jueza estropea.** En cuatro preguntas las trabajadoras empataban o la mayoría se equivocaba, y la jueza se quedó con la respuesta correcta (la captura de [Ciclo de una petición](#ciclo-de-una-petición-apartado-2-del-documento) es una de ellas). Las dos que falló SARA también las decidió la jueza: en una apoyó una cuenta errónea frente a dos correctas y en la otra eligió mal en un empate, en ambas con una confianza del 95–100 %.
+- **Precio:** unos 0,004 USD y 44 s por pregunta con SARA, frente a 0,0002 USD y 1,6 s de Gemma sola.
+
+Informe completo, las 300 respuestas y una comprobación independiente de las cifras en [`experimento/resultados/20261208-0100/`](experimento/resultados/20261208-0100/informe.md). Cómo se hizo y cómo repetirlo: [`experimento/README.md`](experimento/README.md).
+
+---
+
 ## Arrancar
 
 Solo hace falta **Python 3.10 o superior**. No hay que instalar nada más: ni `pip` ni librerías.
@@ -34,7 +49,7 @@ Solo hace falta **Python 3.10 o superior**. No hay que instalar nada más: ni `p
 | **WSL / Ubuntu / macOS** | `bash iniciar.sh` |
 | **Cualquiera** | `python3 -m sara` |
 
-Se abre el navegador en **http://127.0.0.1:8765**. Para detenerlo, pulsa `Ctrl+C` en la terminal. Si el puerto está ocupado, SARA prueba el siguiente.
+Se abre el navegador en **http://127.0.0.1:8765**. Para detenerlo, pulsa `Ctrl+C` en la terminal. Si el puerto está ocupado o Windows lo tiene reservado, SARA prueba otros y recuerda el que funcione.
 
 La interfaz es un chat: tus conversaciones a la izquierda, la respuesta en el centro y la caja de texto abajo. Bajo cada respuesta, un recuadro resume cómo se ha verificado y **Cómo se ha decidido** despliega las respuestas de cada IA, la evaluación cruzada, la decisión de la jueza y la trazabilidad. Las preguntas de seguimiento llevan como contexto los intercambios anteriores de la conversación (hasta cuatro), igual para todas las IA y marcados como no verificados. Los modelos, la jueza, el aprendizaje y la auditoría están en el panel de la barra lateral.
 
@@ -53,9 +68,9 @@ Mientras no haya al menos **dos modelos reales** disponibles (por ejemplo, sin c
 2. Ábrela en el archivo `.env` de esta carpeta (el script de arranque lo crea): `OPENROUTER_API_KEY=sk-or-...`
 3. Reinicia SARA.
 
-`config/modelos.json` ya trae cuatro modelos **gratuitos** de tres empresas distintas: Gemma 4 31B y Gemma 4 26B (Google), Nemotron 3 Ultra (NVIDIA) y ERNIE 5.5 Flash (Baidu). Uno será la jueza del día y los otros tres, las trabajadoras.
+`config/modelos.json` trae activados cuatro modelos **de pago muy baratos** de cuatro empresas distintas: Gemma 4 31B (Google), Llama 3.3 70B (Meta), Mistral Small 3.2 (Mistral AI) y Qwen3 235B (Alibaba). Uno será la jueza del día y los otros tres, las trabajadoras.
 
-- Los modelos `:free` tienen **límites diarios bajos**. Cada petición gasta unas 8–10 llamadas, y la primera del día unas 8 más por la elección. Con poco saldo en OpenRouter los límites suben.
+- También trae cuatro **gratuitos**, desactivados: Gemma 4 31B y 26B, Nemotron 3 Ultra (NVIDIA) y ERNIE 5.5 Flash (Baidu). Para usarlos, pon `"habilitado": true`. Tienen **límites diarios bajos**: cada petición gasta unas 8–10 llamadas, y la primera del día unas 8 más por la elección. Con poco saldo en OpenRouter los límites suben.
 - Los modelos gratuitos cambian a menudo. Para ver los que hay ahora: `python -m sara listar-modelos openrouter`. Edita los `modelo_api` en `config/modelos.json`.
 - **Cortecs**, **OpenAI**, **Anthropic** y **Gemini** tienen plantillas desactivadas en `config/modelos.json`. Pon la clave en `.env`, el id del modelo y `"habilitado": true`.
 - **Modelos locales (privados)**: están desactivados. Para usarlos con [Ollama](https://ollama.com), pon `"autodetectar": true` en el proveedor `ollama` de `config/modelos.json`; SARA detectará sus modelos al arrancar. Son los únicos que reciben las peticiones marcadas como **sensibles**, pero necesitan un equipo capaz de moverlos con soltura.
@@ -76,6 +91,10 @@ Mientras no haya al menos **dos modelos reales** disponibles (por ejemplo, sin c
 | 8. Entrega y aprendizaje | Errores confirmados, lecciones, regla de 2 errores y recuperación | `learning.py` |
 
 **Regla de integridad.** Una tarea solo aparece como *Evaluación multiagente completa* si todas las trabajadoras respondieron, cada propuesta tuvo evaluación cruzada y la jueza resolvió. Si no, aparece como **parcial** y se indica el motivo.
+
+![Panel «Cómo se ha decidido» de una pregunta real del experimento](docs/capturas/experimento-decision.png)
+
+*Una pregunta real del experimento: ¿qué día de la semana será el 26 de septiembre de 2096? Llama 3.3 70B y Mistral Small 3.2 respondieron «domingo»; Gemma 4 31B, «miércoles». La jueza rehízo el cálculo, se quedó con «miércoles» (correcto) y confirmó con su evidencia los errores de las otras dos, que pasan a ser lecciones para ellas.*
 
 ---
 
@@ -148,6 +167,10 @@ Botón «Actuar en mi equipo» junto al cuadro de texto (solo en la instalación
 3. **Permiso**: lo que solo lee va solo; lo que **modifica tu equipo te lo enseña y espera tu aprobación** (Aprobar, Aprobar todo lo que queda o No aprobar).
 4. **Ejecución y vuelta**: SARA lo ejecuta, las IA ven el resultado y proponen el siguiente paso, hasta terminar. Al final te dice qué ha hecho y qué ha cambiado.
 
+![El agente pide permiso antes de crear un documento (modo demostración)](docs/capturas/agente-demo.png)
+
+*El agente en modo demostración: ha mirado la carpeta (leer no necesita permiso) y espera tu aprobación para crear el documento.*
+
 Herramientas: listar, leer (también .docx y .xlsx), buscar en ficheros, escribir, editar, borrar, **crear documentos Word, PDF, HTML o Markdown**, **crear hojas Excel o CSV**, ejecutar comandos (PowerShell en Windows, bash en Linux y macOS), leer páginas web, buscar en Internet, abrir ficheros o programas y preguntarte cuando falte información.
 
 Modos de permiso: **Preguntar siempre** (por defecto), **Ficheros sin preguntar** (crear y editar ficheros va solo; comandos, borrados y abrir programas piden permiso) y **Autónomo** (no pregunta, salvo borrar carpetas enteras y lo que necesite permisos de administrador).
@@ -200,6 +223,7 @@ sara/
   api.py          API/UI: servidor HTTP, rutas y cabeceras de seguridad
   web/            Interfaz (HTML + CSS + JS, sin librerías externas)
 config/           sara.json (reglas y límites) · modelos.json (catálogo)
+experimento/      Experimento reproducible: SARA frente a cada IA sola (preguntas, ejecución, análisis)
 tests/            Pruebas automáticas
 data/             Base de datos y logs (se crea al arrancar)
 ```
@@ -216,6 +240,7 @@ python -m sara auditoria                # verifica la cadena de auditoría
 python -m sara listar-modelos openrouter
 python -m sara mantenimiento            # retención, elección y recuperaciones pendientes
 python -m sara pruebas                  # pruebas automáticas
+python -m experimento.ejecutar          # experimento: SARA frente a cada IA sola (tope 1,50 USD)
 ```
 
 ## API
@@ -269,3 +294,7 @@ El documento marca estas tecnologías como *propuesta técnica*, así que se pue
 - Que varios modelos coincidan **no demuestra** que tengan razón. La confianza es una valoración, no una garantía.
 - La comprobación automática solo cubre cuentas aritméticas. El resto depende de las evidencias que aporten los modelos.
 - Los modelos simulados del modo demo sirven para ver el mecanismo, no para obtener respuestas.
+
+## Cómo citar
+
+Si usas SARA en un trabajo, cítalo con los datos de [`CITATION.cff`](CITATION.cff); GitHub los muestra en el botón *Cite this repository*. Cada versión publicada se archiva en Zenodo con su propio DOI.
