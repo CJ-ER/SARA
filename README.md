@@ -1,5 +1,7 @@
 # SARA · Sistema de Agentes con Revisión y Aprendizaje
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24969443.svg)](https://doi.org/10.5281/zenodo.24969443) · [English version](README.en.md)
+
 Varios modelos de IA responden **por separado** a la misma petición. Después se evalúan **entre sí, sin saber quién escribió qué**. Una **jueza elegida cada día** revisa el conjunto y consolida la respuesta. Los errores **verificados** se registran, y un modelo que falla dos veces seguidas pasa por un **curso de recuperación** antes de volver a trabajar.
 
 Es la implementación del *Documento fundacional v1.0* (26/11/2026). Incluye todas las etapas: 0.1 núcleo, 0.2 proveedores y evaluación, 0.3 elecciones, 0.4 revisión y aprendizaje, 0.5 memoria y control, y 1.0 plataforma.
@@ -297,4 +299,4 @@ El documento marca estas tecnologías como *propuesta técnica*, así que se pue
 
 ## Cómo citar
 
-Si usas SARA en un trabajo, cítalo con los datos de [`CITATION.cff`](CITATION.cff); GitHub los muestra en el botón *Cite this repository*. Cada versión publicada se archiva en Zenodo con su propio DOI.
+Si usas SARA en un trabajo, cita el DOI de todas las versiones, [10.5281/zenodo.24969443](https://doi.org/10.5281/zenodo.24969443), o el de la versión 1.1.0, [10.5281/zenodo.24969444](https://doi.org/10.5281/zenodo.24969444). GitHub da la referencia completa en el botón *Cite this repository*, a partir de [`CITATION.cff`](CITATION.cff). Cada versión publicada se archiva en Zenodo con su propio DOI.

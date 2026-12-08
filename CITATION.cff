@@ -17,6 +17,14 @@ repository-code: "https://github.com/CJ-ER/SARA"
 license: MIT
 version: "1.1.0"
 date-released: "2026-12-08"
+doi: "10.5281/zenodo.24969443"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.24969443"
+    description: "Todas las versiones / All versions"
+  - type: doi
+    value: "10.5281/zenodo.24969444"
+    description: "Versión 1.1.0 / Version 1.1.0"
 keywords:
   - large language models
   - multi-agent systems
