@@ -90,6 +90,18 @@
       <form id="compositor" class="compositor">
         <label for="peticion" class="oculto">Tu pregunta</label>
         <textarea id="peticion" rows="1" maxlength="20000" placeholder="Pregunta lo que quieras"></textarea>
+        <div id="barra-agente" class="barra-agente" hidden>
+          <label class="campo">Carpeta donde trabaja
+            <input type="text" id="agente-carpeta" spellcheck="false" autocomplete="off">
+          </label>
+          <label class="campo">Permisos
+            <select id="agente-modo">
+              <option value="preguntar">Preguntar siempre</option>
+              <option value="ficheros">Ficheros sin preguntar</option>
+              <option value="autonomo">Autónomo</option>
+            </select>
+          </label>
+        </div>
         <div id="opciones" class="opciones" hidden>
           <fieldset>
             <legend>Qué IA participan</legend>
@@ -117,6 +129,11 @@
           </fieldset>
         </div>
         <div class="compositor-pie">
+          <button type="button" id="boton-agente" class="boton-opciones boton-agente" aria-pressed="false" hidden
+                  title="SARA actúa en tu equipo: crea documentos, edita ficheros y ejecuta comandos">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M7 9l3 2.5L7 14M12 14h5"/></svg>
+            <span class="texto-largo">Actuar en mi equipo</span><span class="texto-corto">Agente</span>
+          </button>
           <button type="button" id="boton-opciones" class="boton-opciones" aria-expanded="false" aria-controls="opciones">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
             Opciones
@@ -138,6 +155,29 @@
       <p>Este SARA está protegido. Escribe el token definido en <code>SARA_TOKEN</code> (o el de administración para acciones de gestión).</p>
       <input type="password" id="campo-token" autocomplete="off">
       <div class="acciones"><button type="submit" class="primario">Guardar</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dialogo-sesion">
+    <form id="form-sesion">
+      <h3>Configura tus IA</h3>
+      <p class="nota">SARA no guarda tus claves en el servidor: se quedan en <strong>este navegador</strong> y viajan cifradas (HTTPS) solo cuando preguntas. Pega la clave de los proveedores que uses. <strong>Con una sola clave de OpenRouter ya funciona.</strong></p>
+      <label class="campo ancho">Clave de OpenRouter <span class="nota">(da acceso a GPT, Claude, Gemini, Llama… con una sola clave)</span>
+        <input type="password" name="OPENROUTER_API_KEY" autocomplete="off" placeholder="sk-or-..."></label>
+      <details class="tarjeta">
+        <summary>Usar mis cuentas directas (OpenAI, Anthropic, Gemini) y elegir modelos</summary>
+        <label class="campo ancho">Clave de OpenAI<input type="password" name="OPENAI_API_KEY" autocomplete="off" placeholder="sk-..."></label>
+        <label class="campo ancho">Clave de Anthropic (Claude)<input type="password" name="ANTHROPIC_API_KEY" autocomplete="off" placeholder="sk-ant-..."></label>
+        <label class="campo ancho">Clave de Gemini<input type="password" name="GEMINI_API_KEY" autocomplete="off" placeholder="AIza..."></label>
+        <p class="nota">Para estas cuentas, añade qué modelos quieres usar (con OpenRouter no hace falta):</p>
+        <div id="sesion-modelos"></div>
+        <button type="button" class="secundario" id="sesion-add-modelo">+ Añadir modelo</button>
+      </details>
+      <div class="acciones ancho">
+        <button type="submit" class="primario">Guardar y empezar</button>
+        <button type="button" class="secundario" id="sesion-demo">Probar en modo demo</button>
+        <span id="error-sesion" class="error"></span>
+      </div>
     </form>
   </dialog>
 </body>

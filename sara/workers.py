@@ -65,8 +65,10 @@ def opciones(sistema, rol: str, tarea: dict | None = None) -> dict:
         "investigadora": 1500,
         "arreglos_proponer": max(t["max_tokens_respuesta"], 6000),
         "arreglos_plan": max(t["max_tokens_jueza"], 4000),
+        "agente": int(sistema.cfg["agente"]["max_tokens_paso"]),
+        "agente_jueza": int(sistema.cfg["agente"]["max_tokens_jueza"]),
     }.get(rol, t["max_tokens_evaluacion"])
-    temperatura = t["temperatura"] if rol in ("trabajadora", "correccion") else 0.1
+    temperatura = t["temperatura"] if rol in ("trabajadora", "correccion") else (0.2 if rol == "agente" else 0.1)
     timeout = t["timeout_s"]
     if tarea and tarea.get("tipo") == "auditoria":
         a = sistema.cfg["auditoria"]

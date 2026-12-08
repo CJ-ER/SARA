@@ -26,6 +26,7 @@ from collections import Counter
 from datetime import timedelta
 
 from . import costs, evaluation, judge, prompts, servidores, verifiers, workers
+from .agente_ciclo import MotorAgente
 from .audit import Auditoria
 from .config import Config
 from .db import BD
@@ -34,7 +35,8 @@ from .learning import Aprendizaje
 from .logs import evento, log
 from .memory import Memoria
 from .metrics import Metricas
-from .providers import Registro
+from .providers import ErrorProveedor, Registro
+from .providers.registry import USUARIO
 from .security import Seguridad
 from .util import ahora_iso, ahora_utc, extraer_json, nuevo_id, recortar, sha256
 
@@ -78,14 +80,17 @@ class Sara:
         self.seguridad = Seguridad(self.cfg)
         self.servidores = servidores.Servidores(Path(self.cfg.ruta(self.cfg["datos"]["ruta_bd"])).parent / "servidores.json")
         self._sem = threading.BoundedSemaphore(max(1, int(self.cfg["tareas"]["max_tareas_concurrentes"])))
+        self._sesiones: dict[str, dict] = {}  # modo público: claves/modelos por usuario, solo en memoria
         self._lock_recuperacion = threading.Lock()
         self._hilos: set[threading.Thread] = set()
+        self.agente = MotorAgente(self)
         self._recuperar_interrumpidas()
 
     # ======================================================================================
     # Tareas
     # ======================================================================================
     def _recuperar_interrumpidas(self) -> None:
+        self.agente.recuperar_interrumpidas()  # las tareas del agente quedan en pausa, no fallidas
         for t in self.bd.todos("SELECT id FROM tareas WHERE estado IN ('recibida', 'en_curso')"):
             self.bd.actualizar("tareas", t["id"], {"estado": "fallida", "error": "Interrumpida por un reinicio de SARA",
                                                    "terminada_en": ahora_iso(), "actualizada_en": ahora_iso()})
@@ -99,7 +104,8 @@ class Sara:
     def crear_tarea(self, peticion: str, modelos: list[str] | None = None, sensibilidad: str = "normal",
                     retencion_dias: int | None = None, alto_impacto: bool = False,
                     presupuesto_usd: float | None = None, actor: str = "usuario",
-                    conversacion: str | None = None, tipo: str | None = None, objetivo: str | None = None) -> dict:
+                    conversacion: str | None = None, tipo: str | None = None, objetivo: str | None = None,
+                    cliente: str | None = None) -> dict:
         t_cfg = self.cfg["tareas"]
         peticion = (peticion or "").strip()
         if not peticion:
@@ -163,7 +169,7 @@ class Sara:
             "eleccion_id": None, "presupuesto_usd": presupuesto, "coste_usd": 0.0, "integridad": None,
             "motivos_integridad": [], "avisos": [], "respuesta_final": None, "confianza": None,
             "confianza_etiqueta": None, "resolucion": None, "error": None, "revision_humana": None,
-            "conversacion_id": conv_id or tid, "contexto": None, "tipo": tipo, "objetivo": objetivo,
+            "conversacion_id": conv_id or tid, "contexto": None, "tipo": tipo, "objetivo": objetivo, "cliente": cliente,
         }
         self.bd.insertar("tareas", tarea)
         self.aud.registrar(actor, "tarea_creada", tid, sensibilidad=sensibilidad, alto_impacto=bool(alto_impacto),
@@ -494,6 +500,25 @@ class Sara:
     def _marcar_arreglo(self, aid: str, estado: str, **datos) -> None:
         self.bd.actualizar("arreglos", aid, {"estado": estado, "aplicado_en": ahora_iso(), **datos})
 
+    def validar_claves(self) -> dict:
+        """Comprueba, con una llamada mínima, que las claves del usuario funcionan (modo público)."""
+        disponibles = self.reg.disponibles()
+        reales = [m for m in disponibles if m.proveedor != "demo"]
+        opts = {**workers.opciones(self, "trabajadora"), "max_tokens": 4}
+        resultados, vistos = {}, set()
+        for m in reales:
+            if m.proveedor in vistos:
+                continue
+            vistos.add(m.proveedor)
+            try:
+                self.reg.proveedor(m.proveedor).llamar(m, "ping", {}, opts)
+                resultados[m.proveedor] = "ok"
+            except ErrorProveedor as e:
+                resultados[m.proveedor] = e.tipo
+            except Exception:
+                resultados[m.proveedor] = "error"
+        return {"proveedores": resultados, "modelos_reales": len(reales), "demo": len(disponibles) - len(reales)}
+
     def entrada_modelos(self, t: dict) -> tuple[str, dict | None]:
         """Texto que reciben los modelos: la pregunta y, si sigue una conversación, los intercambios previos.
 
@@ -546,6 +571,17 @@ class Sara:
         hilo.start()
 
     def ejecutar(self, tid: str) -> dict:
+        ficha = None
+        if self.cfg["publico"]:
+            t0 = self.tarea(tid) or {}
+            ficha = USUARIO.set(self._sesiones.get(t0.get("cliente")) or {})
+        try:
+            return self._ejecutar(tid)
+        finally:
+            if ficha is not None:
+                USUARIO.reset(ficha)
+
+    def _ejecutar(self, tid: str) -> dict:
         with self._sem:
             try:
                 recuperaciones = asyncio.run(self._ciclo(tid))
@@ -630,19 +666,25 @@ class Sara:
                 continue
             candidatos.append(mid)
 
-        if not self.elecciones.vigente():
-            self._fase(tid, "preparacion", "en_curso", "Primera petición del periodo: celebrando la elección de la jueza")
-        eleccion = await self.elecciones.asegurar()
-        juezas, avisos_jueza = self._juezas_para(eleccion, sensible)
-        if (not juezas and eleccion and eleccion.get("estado") == "completada" and not sensible
-                and len(candidatos) >= 2 and self.elecciones.reintento_permitido()):
-            # p. ej. se cambió el catálogo y la jueza del día ya no existe o está en pausa
-            self._fase(tid, "preparacion", "en_curso", "La jueza del periodo ya no está disponible: elección extraordinaria")
-            eleccion = await self.elecciones.reelegir_si_hace_falta(
-                lambda e: bool(self._juezas_para(e, sensible)[0]),
-                "La jueza y la suplente del periodo ya no estaban disponibles")
+        if self.cfg["publico"]:
+            # Multiusuario: no hay elección diaria global (sería de otro usuario o de la demo).
+            # La jueza se elige entre los propios modelos del usuario, rotando por tarea.
+            eleccion = None
+            juezas = [candidatos[sum(map(ord, tid)) % len(candidatos)]] if candidatos else []
+        else:
+            if not self.elecciones.vigente():
+                self._fase(tid, "preparacion", "en_curso", "Primera petición del periodo: celebrando la elección de la jueza")
+            eleccion = await self.elecciones.asegurar()
             juezas, avisos_jueza = self._juezas_para(eleccion, sensible)
-        avisos += avisos_jueza
+            if (not juezas and eleccion and eleccion.get("estado") == "completada" and not sensible
+                    and len(candidatos) >= 2 and self.elecciones.reintento_permitido()):
+                # p. ej. se cambió el catálogo y la jueza del día ya no existe o está en pausa
+                self._fase(tid, "preparacion", "en_curso", "La jueza del periodo ya no está disponible: elección extraordinaria")
+                eleccion = await self.elecciones.reelegir_si_hace_falta(
+                    lambda e: bool(self._juezas_para(e, sensible)[0]),
+                    "La jueza y la suplente del periodo ya no estaban disponibles")
+                juezas, avisos_jueza = self._juezas_para(eleccion, sensible)
+            avisos += avisos_jueza
         jueza_id = juezas[0] if juezas else None
         if jueza_id and not self.cfg["tareas"].get("jueza_tambien_trabaja"):
             trabajadoras = [m for m in candidatos if m != jueza_id]
@@ -876,13 +918,14 @@ class Sara:
         m = self.reg.modelos.get(modelo_id)
         return m.nombre if m else modelo_id
 
-    def listar_tareas(self, limite: int = 50) -> list[dict]:
-        filas = self.bd.todos(
-            "SELECT id, creada_en, terminada_en, peticion, estado, fase, integridad, confianza, confianza_etiqueta, "
-            "coste_usd, sensibilidad, alto_impacto, jueza_id, contenido_eliminado, conversacion_id, tipo, objetivo "
-            "FROM tareas ORDER BY creada_en DESC LIMIT ?",
-            (limite,),
-        )
+    def listar_tareas(self, limite: int = 50, cliente: str | None = None) -> list[dict]:
+        cols = ("SELECT id, creada_en, terminada_en, peticion, estado, fase, integridad, confianza, confianza_etiqueta, "
+                "coste_usd, sensibilidad, alto_impacto, jueza_id, contenido_eliminado, conversacion_id, tipo, objetivo "
+                "FROM tareas ")
+        if cliente:
+            filas = self.bd.todos(cols + "WHERE cliente = ? ORDER BY creada_en DESC LIMIT ?", (cliente, limite))
+        else:
+            filas = self.bd.todos(cols + "ORDER BY creada_en DESC LIMIT ?", (limite,))
         for f in filas:
             f["peticion"] = recortar(f["peticion"], 160)
             f["coste_usd"] = round(f["coste_usd"] or 0, 8)
@@ -927,7 +970,13 @@ class Sara:
         t["jueza"] = self.nombre(t["jueza_id"])
         t["coste_usd"] = round(t["coste_usd"] or 0, 8)
         t["trabajadoras_nombres"] = [self.nombre(m) for m in (t.get("trabajadoras") or [])] if terminada else []
+        extra = {}
+        if t.get("tipo") == "agente":
+            t["trabajadoras_nombres"] = [self.nombre(m) for m in (t.get("trabajadoras") or [])]
+            extra["agente"] = {"pasos": self.agente.pasos_publicos(tid), "config": t.get("agente") or {},
+                               "trabajando": self.agente.activo(tid)}
         return {
+            **extra,
             "tarea": t,
             "terminada": terminada,
             "propuestas": propuestas,

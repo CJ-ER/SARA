@@ -48,6 +48,17 @@ DEFECTOS: dict[str, Any] = {
         "timeout_s": 480,
         "presupuesto_usd": 1.5,
     },
+    "agente": {
+        "max_pasos": 30,
+        "max_trabajadoras": 3,
+        "max_tokens_paso": 8000,
+        "max_tokens_jueza": 8000,
+        "max_caracteres_resultado": 6000,
+        "max_caracteres_historial": 45000,
+        "timeout_comando_s": 120,
+        "presupuesto_usd": 0.5,
+        "modo_defecto": "preguntar",
+    },
     "rubrica": {
         "version": "rubrica-v1",
         "criterios": {
@@ -169,14 +180,16 @@ class Config:
         env = os.environ
         if env.get("SARA_HOST"):
             self.datos["servidor"]["host"] = env["SARA_HOST"]
-        if env.get("SARA_PUERTO"):
-            self.datos["servidor"]["puerto"] = int(env["SARA_PUERTO"])
+        puerto = env.get("PORT") or env.get("SARA_PUERTO")   # Render (y hosts similares) definen PORT
+        if puerto:
+            self.datos["servidor"]["puerto"] = int(puerto)
         if env.get("SARA_BD"):
             self.datos["datos"]["ruta_bd"] = env["SARA_BD"]
         if env.get("SARA_MODO_DEMO"):
             self.datos["modo_demo"] = env["SARA_MODO_DEMO"].strip().lower()
         if env.get("SARA_ZONA_HORARIA"):
             self.datos["eleccion"]["zona_horaria"] = env["SARA_ZONA_HORARIA"]
+        self.datos["publico"] = str(env.get("SARA_PUBLICO", "")).strip().lower() in ("1", "true", "si", "sí", "yes", "on")
 
     def publico(self) -> dict:
         """Configuración sin secretos, para mostrar en la interfaz."""

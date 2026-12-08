@@ -17,8 +17,13 @@ const Estado = {
   enviando: false,
   panel: null,
   cajaCompositor: null,
+  sesion: leerSesion(),
+  agente: leerAgente(),       // interruptor «Actuar en mi equipo»: {activo, carpeta, modo}
+  agenteDisponible: false,
+  entornoAgente: null,
 };
 const EN_MARCHA = new Set(["recibida", "en_curso"]);
+const ESPERA_AGENTE = new Set(["esperando_aprobacion", "esperando_respuesta", "pausada"]);
 
 /* ---------------------------------------------------------------- utilidades */
 function leerToken() {
@@ -28,6 +33,25 @@ function guardarToken(t) {
   Estado.token = t;
   try { localStorage.setItem("sara_token", t); } catch (e) { /* sin almacenamiento */ }
 }
+const VAR_PROV = { openrouter: "OPENROUTER_API_KEY", openai: "OPENAI_API_KEY", anthropic: "ANTHROPIC_API_KEY", google: "GEMINI_API_KEY" };
+const FALLO_CLAVE = { autenticacion: "clave inválida", cuota: "sin crédito o cuota agotada", invalida: "configuración inválida",
+  no_disponible: "modelo no disponible", timeout: "tardó demasiado en responder", error: "no respondió" };
+function b64(txt) { return btoa(unescape(encodeURIComponent(txt))); }
+function leerSesion() {
+  try { return JSON.parse(localStorage.getItem("sara_sesion") || "null"); } catch (e) { return null; }
+}
+function guardarSesion(ses) {
+  Estado.sesion = ses;
+  try { localStorage.setItem("sara_sesion", JSON.stringify(ses)); } catch (e) { /* sin almacenamiento */ }
+}
+function leerAgente() {
+  try { return Object.assign({ activo: false, carpeta: "", modo: "preguntar" }, JSON.parse(localStorage.getItem("sara_agente") || "{}")); }
+  catch (e) { return { activo: false, carpeta: "", modo: "preguntar" }; }
+}
+function guardarAgente() {
+  try { localStorage.setItem("sara_agente", JSON.stringify(Estado.agente)); } catch (e) { /* sin almacenamiento */ }
+}
+function nuevoCliente() { return "c_" + Math.random().toString(36).slice(2) + Date.now().toString(36); }
 function h(valor) {
   return String(valor ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
@@ -179,6 +203,10 @@ function enLinea(s) {
 async function api(ruta, { metodo = "GET", cuerpo } = {}) {
   const opciones = { method: metodo, headers: {} };
   if (Estado.token) opciones.headers["Authorization"] = "Bearer " + Estado.token;
+  if (Estado.sesion && Estado.sesion.cliente) {
+    opciones.headers["X-SARA-Cliente"] = Estado.sesion.cliente;
+    opciones.headers["X-SARA-Config"] = b64(JSON.stringify({ claves: Estado.sesion.claves || {}, modelos: Estado.sesion.modelos || [] }));
+  }
   if (cuerpo !== undefined) {
     opciones.headers["Content-Type"] = "application/json";
     opciones.body = JSON.stringify(cuerpo);
@@ -214,14 +242,22 @@ async function cargarEstado() {
   try {
     const e = await api("/api/estado");
     Estado.info = e;
+    aplicarModoPublico(e);
+    prepararAgente(e);
     $("#version").textContent = "Versión " + e.version;
     let html;
-    if (e.jueza) html = `<p>Jueza de hoy: <strong>${h(e.jueza.nombre)}</strong></p>`;
+    if (e.jueza_rota) {
+      if (e.jueza) html = `<p>Jueza (última consulta): <strong>${h(e.jueza.nombre)}</strong></p>`;
+      else html = `<p>La jueza rota entre tus IA en cada consulta</p>`;
+    }
+    else if (e.jueza) html = `<p>Jueza de hoy: <strong>${h(e.jueza.nombre)}</strong></p>`;
     else if (e.eleccion_fallida) html = `<p><button type="button" class="enlace-aviso" data-panel="elecciones" title="${h(e.eleccion_fallida.motivo || "")}">Sin jueza: la elección falló</button></p>`;
     else html = "<p>Sin jueza elegida todavía</p>";
     html += `<p>${e.modelos_disponibles} ${e.modelos_disponibles === 1 ? "modelo disponible" : "modelos disponibles"}</p>`;
     $("#estado-jueza").innerHTML = html;
-    if (e.modo_demo) {
+    if (e.modo_demo && e.publico) {
+      avisos += `<div class="aviso-global"><strong>Modo demostración.</strong> Los modelos son simuladores. Para usar IA reales, <button type="button" class="enlace-aviso" data-sesion="1">configura tus IA</button> (tu clave se queda en tu navegador).</div>`;
+    } else if (e.modo_demo) {
       avisos += `<div class="aviso-global"><strong>Modo demostración.</strong> Los modelos son simuladores, no IA reales: sirven para ver el ciclo completo. ` +
         (e.motivo_demo ? h(e.motivo_demo) + (e.motivo_demo.includes(".env") ? " Después, reinicia SARA." : "")
           : "Para usar modelos reales, pon tu clave en el archivo <code>.env</code> (por ejemplo <code>OPENROUTER_API_KEY</code>) y reinicia SARA.") + "</div>";
@@ -274,6 +310,13 @@ function actualizarOpciones() {
   if (activos && marcados.length < activos) resumen.push(`${marcados.length} de ${activos} IA`);
   if ($("#alto-impacto").checked) resumen.push("Alto impacto");
   $("#resumen-opciones").textContent = resumen.join(", ");
+  if (agenteActivo()) {
+    const modo = $("#agente-modo").value;
+    $("#aviso-privacidad").textContent = modo === "autonomo"
+      ? "Modo autónomo: SARA actuará sin preguntar, salvo lo que necesite permisos de administrador. Lo peligroso sigue bloqueado."
+      : modo === "ficheros" ? "SARA creará y editará ficheros en esa carpeta sin preguntar; comandos, borrados y abrir programas te los pedirá antes."
+      : "SARA te enseñará cada cambio en tu equipo y esperará a que lo apruebes.";
+  }
 }
 
 /* ------------------------------------------------------------ conversaciones */
@@ -292,6 +335,7 @@ function conversaciones() {
       titulo: raiz.contenido_eliminado ? "Contenido eliminado" : raiz.peticion,
       ultima: orden[orden.length - 1].creada_en,
       trabajando: orden.some(t => EN_MARCHA.has(t.estado)),
+      espera: orden.some(t => ESPERA_AGENTE.has(t.estado)),
     };
   }).sort((a, b) => b.ultima.localeCompare(a.ultima));
 }
@@ -309,7 +353,8 @@ function pintarLista() {
   $("#lista-conversaciones").innerHTML = convs.length ? convs.map(c => {
     const activa = c.id === Estado.conversacion && !Estado.panel;
     return `<li><button type="button" class="conv${activa ? " activa" : ""}" data-conv="${h(c.id)}" title="${h(c.titulo)}"${activa ? ' aria-current="true"' : ""}>
-      <span class="conv-titulo">${h(c.titulo)}</span>${c.trabajando ? '<span class="punto" title="SARA está trabajando"></span>' : ""}</button></li>`;
+      <span class="conv-titulo">${h(c.titulo)}</span>${c.espera ? '<span class="punto espera" title="Espera tu aprobación o respuesta"></span>'
+        : c.trabajando ? '<span class="punto" title="SARA está trabajando"></span>' : ""}</button></li>`;
   }).join("") : '<li class="sin-conversaciones">Tus preguntas aparecerán aquí.</li>';
 }
 
@@ -352,6 +397,14 @@ async function abrirConversacion(id, { foco = null } = {}) {
     }
   }
   await Promise.all(ids.map(cargarTurno));
+  const ultima = Estado.expedientes[ids[ids.length - 1]];
+  if (ultima && ultima.tarea.tipo === "agente" && Estado.agenteDisponible) {
+    const conf = (ultima.agente || {}).config || {};
+    Estado.agente = { activo: true, carpeta: conf.carpeta || Estado.agente.carpeta, modo: conf.modo || Estado.agente.modo };
+    $("#agente-carpeta").value = Estado.agente.carpeta;
+    guardarAgente();
+    pintarCompositorAgente();
+  }
   if (foco && foco !== ids[ids.length - 1]) {
     const el = document.getElementById("turno-" + foco);
     if (el) el.scrollIntoView({ block: "start" });
@@ -405,8 +458,10 @@ function conversacionOcupada() {
 
 function programarSondeo() {
   clearTimeout(Estado.sondeo);
-  const pendientes = turnosEnPantalla().filter(e => !e.terminada).map(e => e.tarea.id);
+  const enPantalla = turnosEnPantalla().filter(e => !e.terminada);
+  const pendientes = enPantalla.map(e => e.tarea.id);
   if (!pendientes.length) return;
+  const soloEsperan = enPantalla.every(e => ESPERA_AGENTE.has(e.tarea.estado));
   Estado.sondeo = setTimeout(async () => {
     const caja = $("#desplazable");
     const alFinal = caja.scrollHeight - caja.scrollTop - caja.clientHeight < 160;
@@ -419,7 +474,7 @@ function programarSondeo() {
     }
     actualizarBotonEnviar();
     programarSondeo();
-  }, 1200);
+  }, soloEsperan ? 4000 : 1200);
 }
 
 /* ------------------------------------------------------------ turnos */
@@ -450,6 +505,7 @@ function pintarTurno(exp) {
 
 function pintarCuerpo(exp) {
   const t = exp.tarea;
+  if (t.tipo === "agente") return pintarCuerpoAgente(exp);
   if (!exp.terminada) return pintarTrabajando(t);
   let html = "";
   if (t.estado === "fallida") {
@@ -457,6 +513,7 @@ function pintarCuerpo(exp) {
   } else {
     html += `<div class="respuesta md">${t.contenido_eliminado
       ? '<p class="eliminado">Contenido eliminado por la política de retención.</p>' : md(t.respuesta_final)}</div>`;
+    html += avisoClavesFallidas(exp);
     html += pintarRecibo(exp);
     html += pintarArreglosPanel(exp);
     if (t.estado === "pendiente_revision_humana") html += pintarRevisionHumana(t);
@@ -489,6 +546,16 @@ function pintarTrabajando(t) {
       <span class="trabajando-texto">${h(texto)}</span>
       <span class="paso">Paso ${paso} de ${fases.length || 8}</span>
     </div>`;
+}
+
+function avisoClavesFallidas(exp) {
+  if (!(Estado.info && Estado.info.publico)) return "";
+  const fallos = (exp.propuestas || []).filter(p => p.version === 1 && ["autenticacion", "cuota", "invalida"].includes(p.estado));
+  const oks = (exp.propuestas || []).filter(p => p.version === 1 && p.estado === "ok").length;
+  if (!fallos.length || oks) return "";
+  const tipos = [...new Set(fallos.map(p => FALLO_CLAVE[p.estado] || p.estado))].join(", ");
+  return `<div class="aviso-global"><strong>Tus IA no respondieron (${h(tipos)}).</strong> Revisa tu clave o tu crédito. ` +
+    `<button type="button" class="enlace-aviso" data-sesion="1">Revisar mis claves</button></div>`;
 }
 
 function pintarRecibo(exp) {
@@ -532,6 +599,7 @@ function rellenarDetalle(tid) {
 
 function pintarDetalle(exp) {
   const t = exp.tarea;
+  if (t.tipo === "agente") return pintarDetalleAgente(exp);
   const r = t.resolucion || {};
   const pestanas = t.tipo === "auditoria" ? [["datos", "Datos del servidor"], ["arreglos", "Arreglos"], ...SUBPESTANAS] : SUBPESTANAS;
   const sub = Estado.subpestanas[t.id] || (t.tipo === "auditoria" ? "datos" : "propuestas");
@@ -572,7 +640,10 @@ function actualizarBotonEnviar() {
   if (!b || !campo) return;
   const ocupada = conversacionOcupada();
   b.disabled = Estado.enviando || ocupada || !campo.value.trim();
-  campo.placeholder = ocupada ? "SARA está trabajando en la respuesta…"
+  const esperando = ocupada && turnosEnPantalla().some(e => !e.terminada && ESPERA_AGENTE.has(e.tarea.estado));
+  campo.placeholder = esperando ? "Aprueba o responde arriba para que el agente siga"
+    : ocupada ? "SARA está trabajando en la respuesta…"
+    : agenteActivo() ? (Estado.conversacion ? "Pídele el siguiente paso" : "Pídele algo que hacer en tu equipo, por ejemplo «hazme un informe en Word sobre…»")
     : Estado.conversacion ? "Escribe una pregunta de seguimiento" : "Pregunta lo que quieras";
 }
 
@@ -601,10 +672,17 @@ async function enviar(ev) {
     const turnos = turnosEnPantalla();
     cuerpo.conversacion = turnos.length ? turnos[turnos.length - 1].tarea.id : Estado.conversacion;
   }
+  const comoAgente = agenteActivo();
+  if (comoAgente) {
+    cuerpo.carpeta = $("#agente-carpeta").value.trim();
+    cuerpo.modo = $("#agente-modo").value;
+    delete cuerpo.retencion_dias;
+    delete cuerpo.alto_impacto;
+  }
   Estado.enviando = true;
   actualizarBotonEnviar();
   try {
-    const r = await api("/api/tareas", { metodo: "POST", cuerpo });
+    const r = await api(comoAgente ? "/api/agente" : "/api/tareas", { metodo: "POST", cuerpo });
     campo.value = "";
     ajustarAltura();
     if (r.duplicada) avisoTemporal("Esa misma pregunta ya estaba en marcha: te enseño su progreso.");
@@ -632,6 +710,7 @@ const CARGAS_PANEL = { servidores: () => cargarServidores(), modelos: () => carg
 
 function abrirPanel(nombre) {
   if (!CARGAS_PANEL[nombre]) return;
+  if (document.body.classList.contains("publico") && PANELES_OCULTOS_PUBLICO.includes(nombre)) return;
   Estado.panel = nombre;
   clearTimeout(Estado.sondeo);
   $("#vista-chat").classList.remove("activa");
@@ -981,6 +1060,110 @@ async function accionServidor(el, d) {
   }
 }
 
+
+/* ------------------------------------------------------------ modo público (cada usuario con sus IA) */
+const PANELES_OCULTOS_PUBLICO = ["elecciones", "aprendizaje", "sistema"];  // elección, aprendizaje y registro/costes son globales: no aplican por usuario
+function aplicarModoPublico(e) {
+  if (!e || !e.publico) return;
+  document.body.classList.add("publico");
+  const bot = $(".auditar");
+  if (bot && !bot.dataset.sesion) {
+    bot.removeAttribute("data-panel");
+    bot.dataset.sesion = "1";
+    bot.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V7a5 5 0 0 1 10 0v4"/><rect x="5" y="11" width="14" height="10" rx="2"/></svg> Mis IA y claves';
+  }
+  PANELES_OCULTOS_PUBLICO.forEach(p => {
+    const b = document.querySelector(`.panel-nav [data-panel="${p}"]`);
+    if (b) b.hidden = true;
+  });
+  const act = document.querySelector(".panel-nav button.activa");
+  if (act && PANELES_OCULTOS_PUBLICO.includes(act.dataset.panel)) cerrarPanel();
+  if (!Estado.sesion || !Estado.sesion.configurado) abrirSesion();
+}
+
+function filaModeloSesion(m) {
+  const cont = $("#sesion-modelos");
+  const div = document.createElement("div");
+  div.className = "sesion-modelo";
+  div.innerHTML = `
+    <input type="text" class="sm-nombre" placeholder="Nombre (p. ej. GPT-4o)" value="${m ? h(m.nombre || "") : ""}">
+    <select class="sm-prov">
+      <option value="openai">OpenAI</option>
+      <option value="anthropic">Anthropic</option>
+      <option value="google">Gemini</option>
+      <option value="openrouter">OpenRouter</option>
+    </select>
+    <input type="text" class="sm-api" placeholder="id del modelo (p. ej. gpt-4o)" value="${m ? h(m.modelo_api || "") : ""}">
+    <button type="button" class="secundario sm-quitar">✕</button>`;
+  if (m && m.proveedor) $(".sm-prov", div).value = m.proveedor;
+  $(".sm-quitar", div).addEventListener("click", () => div.remove());
+  cont.appendChild(div);
+}
+
+function abrirSesion() {
+  const d = $("#dialogo-sesion");
+  const ses = Estado.sesion || {};
+  const f = $("#form-sesion");
+  for (const v of Object.values(VAR_PROV)) if (f.elements[v]) f.elements[v].value = (ses.claves && ses.claves[v]) || "";
+  $("#sesion-modelos").innerHTML = "";
+  (ses.modelos || []).forEach(filaModeloSesion);
+  $("#error-sesion").textContent = "";
+  if (!d.open) d.showModal();
+}
+
+function recogerSesion() {
+  const f = $("#form-sesion");
+  const claves = {};
+  for (const [prov, v] of Object.entries(VAR_PROV)) {
+    const val = (f.elements[v].value || "").trim();
+    if (val) claves[v] = val;
+  }
+  const modelos = $$("#sesion-modelos .sesion-modelo").map(div => {
+    const nombre = $(".sm-nombre", div).value.trim();
+    const proveedor = $(".sm-prov", div).value;
+    const modelo_api = $(".sm-api", div).value.trim();
+    if (!modelo_api) return null;
+    const id = "u-" + (nombre || modelo_api).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+    return { id, nombre: nombre || modelo_api, proveedor, modelo_api };
+  }).filter(Boolean);
+  return { claves, modelos };
+}
+
+function cerrarSesionYrecargar() {
+  $("#dialogo-sesion").close();
+  return Promise.all([cargarEstado(), cargarModelosFormulario(), cargarLista()]);
+}
+
+async function guardarSesionDesdeForm(demo) {
+  const cliente = (Estado.sesion && Estado.sesion.cliente) || nuevoCliente();
+  const base = demo ? { claves: {}, modelos: [] } : recogerSesion();
+  if (!demo && !Object.keys(base.claves).length && !base.modelos.length) {
+    $("#error-sesion").textContent = "Pon al menos una clave (OpenRouter basta) o usa el modo demo.";
+    return;
+  }
+  guardarSesion({ cliente, configurado: true, ...base });
+  if (demo) { await cerrarSesionYrecargar(); return; }
+  // Comprobar que las claves funcionan antes de empezar
+  $("#error-sesion").textContent = "Comprobando tus claves…";
+  let r;
+  try {
+    r = await api("/api/validar-claves", { metodo: "POST" });
+  } catch (e) { await cerrarSesionYrecargar(); return; }   // si la comprobación falla, no bloquear
+  if (!r.modelos_reales) {
+    $("#error-sesion").textContent = "No hay modelos listos. Pon una clave de OpenRouter o añade un modelo con su clave.";
+    return;
+  }
+  const malos = Object.entries(r.proveedores || {}).filter(([, v]) => v !== "ok");
+  if (malos.length) {
+    const detalle = malos.map(([k, v]) => `${k}: ${FALLO_CLAVE[v] || v}`).join("; ");
+    $("#error-sesion").innerHTML = `⚠️ ${h(detalle)}. <button type="button" class="secundario pequeno" id="sesion-forzar">Guardar igualmente</button>`;
+    $("#sesion-forzar").addEventListener("click", cerrarSesionYrecargar);
+    return;
+  }
+  $("#error-sesion").textContent = "✓ Claves correctas.";
+  await cerrarSesionYrecargar();
+}
+
 /* ------------------------------------------------------------ eventos */
 document.addEventListener("click", async ev => {
   const el = ev.target.closest("button, a[data-nueva], [data-abrir-tarea]");
@@ -992,6 +1175,9 @@ document.addEventListener("click", async ev => {
     else if (d.panel) abrirPanel(d.panel);
     else if (d.auditar || d.probar || d.editarServidor || d.eliminarServidor) await accionServidor(el, d);
     else if (d.planArreglos || d.replan || d.aplicar || d.aplicarUno || d.descartar) await accionArreglos(el, d);
+    else if (d.ag) await accionAgente(el, d);
+    else if (el.id === "boton-agente") alternarAgente();
+    else if (d.sesion) abrirSesion();
     else if (d.ejemplo) { $("#peticion").value = d.ejemplo; ajustarAltura(); actualizarBotonEnviar(); $("#peticion").focus(); }
     else if (d.sub) {
       const det = el.closest("details.decidido");
@@ -1047,6 +1233,12 @@ document.addEventListener("toggle", ev => {
 
 document.addEventListener("change", ev => {
   if (ev.target.name === "modelo" || ["sensible", "alto-impacto"].includes(ev.target.id)) actualizarOpciones();
+  if (ev.target.id === "agente-modo" || ev.target.id === "agente-carpeta") {
+    Estado.agente.modo = $("#agente-modo").value;
+    Estado.agente.carpeta = $("#agente-carpeta").value.trim();
+    guardarAgente();
+    actualizarOpciones();
+  }
 });
 
 function conectarCompositor() {
@@ -1067,13 +1259,25 @@ $("#form-token").addEventListener("submit", () => {
   guardarToken($("#campo-token").value.trim());
   setTimeout(() => { cargarEstado(); cargarModelosFormulario(); cargarLista(); }, 50);
 });
+$("#form-sesion").addEventListener("submit", (ev) => { ev.preventDefault(); guardarSesionDesdeForm(false); });
+$("#sesion-demo").addEventListener("click", () => guardarSesionDesdeForm(true));
+$("#sesion-add-modelo").addEventListener("click", () => filaModeloSesion());
 window.addEventListener("hashchange", rutaDesdeHash);
 
 (async function iniciar() {
   Estado.cajaCompositor = $("#plantilla-compositor").content.firstElementChild.cloneNode(true);
   colocarCompositor();
   conectarCompositor();
-  await Promise.all([cargarEstado(), cargarModelosFormulario(), cargarLista()]);
+  const aviso = document.createElement("div");
+  aviso.className = "aviso-conexion";
+  aviso.textContent = "Conectando con SARA…";
+  document.body.appendChild(aviso);
+  const lento = setTimeout(() => { aviso.textContent = "El servidor estaba en reposo; despertando (puede tardar ~30–60 s)…"; }, 4000);
+  try {
+    await Promise.all([cargarEstado(), cargarModelosFormulario(), cargarLista()]);
+  } finally {
+    clearTimeout(lento); aviso.remove();
+  }
   await rutaDesdeHash();
   if (!Estado.conversacion && !Estado.panel) $("#peticion").focus();
   setInterval(cargarEstado, 20000);
@@ -1383,3 +1587,230 @@ async function cargarSistema() {
   } catch (err) { cont.innerHTML = `<p class="error">${h(err.message)}</p>`; }
 }
 
+
+/* ------------------------------------------------------------ modo agente */
+const MODOS_AGENTE = { preguntar: "te pregunta antes de cada cambio", ficheros: "ficheros sin preguntar, el resto con permiso",
+                       autonomo: "modo autónomo" };
+const ESTADO_PASO = {
+  ejecutada: ["Hecho", "ok"], fallida: ["Falló", "error"], pendiente: ["Espera tu decisión", "aviso"],
+  aprobada: ["Aprobado", "acento"], ejecutando: ["En marcha", "acento"], descartada: ["No aprobado", ""],
+  bloqueada: ["Bloqueado por seguridad", "error"], invalida: ["No válido", "aviso"],
+  rechazada: ["Rechazado por la jueza", "aviso"], respondida: ["Respondido", "ok"], final: ["Terminado", "ok"],
+};
+const AVISO_ADMIN = {
+  uac: "Al aprobar, Windows te mostrará su ventana de permisos («¿Quieres permitir que esta aplicación haga cambios?», " +
+       "de Windows PowerShell): pulsa «Sí» para que se ejecute.",
+  sudo: "Se ejecutará con sudo, sin pedir contraseña.",
+  pkexec: "Al aprobar, el sistema te pedirá tu contraseña.",
+  macos: "Al aprobar, macOS te pedirá tu contraseña.",
+  ya: "SARA ya se está ejecutando como administrador.",
+};
+
+function agenteActivo() { return Estado.agenteDisponible && !!Estado.agente.activo; }
+
+async function prepararAgente(e) {
+  Estado.agenteDisponible = !!(e && e.agente && e.agente.disponible);
+  if (Estado.agenteDisponible && !Estado.entornoAgente) {
+    try { Estado.entornoAgente = await api("/api/agente/entorno"); } catch (err) { Estado.entornoAgente = null; }
+  }
+  pintarCompositorAgente();
+}
+
+function pintarCompositorAgente() {
+  const b = $("#boton-agente"), barra = $("#barra-agente");
+  if (!b || !barra) return;
+  b.hidden = !Estado.agenteDisponible;
+  const activo = agenteActivo();
+  b.setAttribute("aria-pressed", String(activo));
+  b.classList.toggle("activo", activo);
+  barra.hidden = !activo;
+  const ent = Estado.entornoAgente || {};
+  const carpeta = $("#agente-carpeta");
+  if (!carpeta.value) carpeta.value = Estado.agente.carpeta || ent.carpeta_defecto || "";
+  carpeta.placeholder = ent.carpeta_defecto || "";
+  $("#agente-modo").value = Estado.agente.modo || ent.modo_defecto || "preguntar";
+  const titulo = $("#inicio h1"), sub = $("#inicio .subtitulo");
+  if (titulo && !titulo.dataset.original) { titulo.dataset.original = titulo.textContent; sub.dataset.original = sub.textContent; }
+  if (titulo) {
+    titulo.textContent = activo ? "¿Qué hago en tu equipo?" : titulo.dataset.original;
+    sub.textContent = activo ? "Varias IA proponen cada paso, una jueza elige el mejor y tú apruebas lo que vaya a cambiar en tu equipo."
+      : sub.dataset.original;
+  }
+  const ejemplos = $("#ejemplos");
+  if (ejemplos) ejemplos.hidden = activo;
+  actualizarOpciones();
+  actualizarBotonEnviar();
+}
+
+function alternarAgente() {
+  Estado.agente.activo = !Estado.agente.activo;
+  Estado.agente.carpeta = $("#agente-carpeta").value.trim() || Estado.agente.carpeta;
+  guardarAgente();
+  pintarCompositorAgente();
+  if (Estado.agente.activo) $("#peticion").focus();
+}
+
+function agenteCab(exp) {
+  const t = exp.tarea, conf = (exp.agente || {}).config || {};
+  const n = (t.trabajadoras_nombres || []).length;
+  const quienes = n === 1 ? "1 IA propone" : `${n} IA proponen`;
+  return `<p class="agente-cab">En <code>${h(conf.carpeta || "")}</code> · ${n ? quienes + " cada paso" : "eligiendo las IA"}` +
+    `${t.jueza ? ` · jueza ${h(t.jueza)}` : ""} · ${h(MODOS_AGENTE[conf.modo] || conf.modo || "")}</p>`;
+}
+
+function porQue(p) {
+  if (p.herramienta === "rechazo") {
+    return `La jueza${p.jueza ? ", " + h(p.jueza) + "," : ""} rechazó todas las propuestas` +
+      (p.motivo ? ": " + h(p.motivo.replace(/[.\s]+$/, "")) + "." : ".");
+  }
+  const elegida = (p.propuestas || []).find(q => q.etiqueta === p.elegida);
+  const partes = [];
+  if (elegida && elegida.pensamiento) partes.push(h(elegida.pensamiento.replace(/[.\s]+$/, "")) + ".");
+  if (p.via === "consenso") partes.push("Las IA coincidieron.");
+  else if (p.via === "jueza") partes.push(`Lo eligió la jueza${p.jueza ? ", " + h(p.jueza) : ""}${p.motivo ? ": " + h(p.motivo.replace(/[.\s]+$/, "")) + "." : "."}`);
+  else if (p.via === "unica") partes.push("Solo una IA dio una propuesta válida.");
+  else if (p.via === "mayoria") partes.push("Elegido por mayoría.");
+  return partes.join(" ");
+}
+
+function detalleAccion(p) {
+  const a = p.argumentos || {};
+  switch (p.herramienta) {
+    case "ejecutar": {
+      const pre = `<pre class="comando">${h(a.comando || "")}</pre>`;
+      if (!a.administrador || p.estado !== "pendiente") return pre;
+      const metodo = ((Estado.entornoAgente || {}).entorno || {}).elevacion;
+      const aviso = AVISO_ADMIN[metodo] || "En este equipo SARA no puede pedir permisos de administrador: la orden fallará.";
+      return pre + `<p class="aviso-admin">${ICONOS.aviso}<span><strong>Con permisos de administrador.</strong> ${h(aviso)}</span></p>`;
+    }
+    case "editar": return `<div class="cambio"><div><span>Quita</span><pre>${h(a.buscar || "")}</pre></div>` +
+      `<div><span>Pone</span><pre>${h(a.reemplazar || "")}</pre></div></div>`;
+    case "escribir": case "crear_documento":
+      return `<details class="paso-resultado" open><summary>Contenido (${(a.contenido || "").length} caracteres)</summary>` +
+        `<pre>${h(a.contenido || "")}</pre></details>`;
+    case "crear_hoja": {
+      const filas = (a.filas || []).slice(0, 6);
+      return `<div class="tabla-desplazable"><table class="tabla-mini">${filas.map((f, i) => `<tr>${(f || []).map(c =>
+        i ? `<td>${h(c)}</td>` : `<th>${h(c)}</th>`).join("")}</tr>`).join("")}</table></div>` +
+        ((a.filas || []).length > 6 ? `<p class="nota">… y ${(a.filas || []).length - 6} filas más.</p>` : "");
+    }
+    case "borrar": return `<p class="nota">Se borrará <code>${h(a.ruta || "")}</code>${a._es_carpeta ? " con todo su contenido" : ""}.</p>`;
+    case "abrir": return `<p class="nota">Se abrirá <code>${h(a.objetivo || "")}</code> con su programa.</p>`;
+    case "web": return `<p class="nota">${a.guardar_en ? `Descargará <code>${h(a.url)}</code> en <code>${h(a.guardar_en)}</code>.`
+      : `Consultará <code>${h(a.url)}</code>: la dirección es larga y podría llevar datos fuera.`}</p>`;
+    default: return "";
+  }
+}
+
+function pintarPendiente(p, tid) {
+  const ids = `data-tarea="${h(tid)}" data-paso="${h(p.id)}"`;
+  if (p.herramienta === "preguntar") {
+    return `<div class="agente-pendiente pregunta">
+      <p class="pendiente-titulo">${h((p.argumentos || {}).pregunta || "")}</p>
+      <textarea class="normal" rows="2" data-respuesta-paso="${h(p.id)}" placeholder="Tu respuesta"></textarea>
+      <div class="arreglo-botones"><button type="button" class="primario pequeno" data-ag="responder" ${ids}>Responder</button>
+        <button type="button" class="secundario pequeno" data-ag="detener" ${ids}>Terminar aquí</button></div>
+    </div>`;
+  }
+  const admin = p.herramienta === "ejecutar" && (p.argumentos || {}).administrador;
+  return `<div class="agente-pendiente${admin ? " admin" : ""}">
+    <p class="pendiente-titulo">${admin ? "SARA quiere ejecutar esto como administrador. ¿Lo apruebas?" : "SARA quiere hacer esto en tu equipo. ¿Lo apruebas?"}</p>
+    ${detalleAccion(p)}
+    <div class="arreglo-botones">
+      <button type="button" class="primario pequeno" data-ag="aprobar" ${ids}>Aprobar</button>
+      <button type="button" class="secundario pequeno" data-ag="todo" ${ids} title="Aprueba esto y lo que quede de esta tarea sin volver a preguntar (salvo órdenes como administrador y borrar carpetas)">Aprobar todo lo que queda</button>
+      <button type="button" class="peligro pequeno" data-ag="no" ${ids}>No aprobar</button>
+    </div>
+  </div>`;
+}
+
+function filaPaso(p, tid, conPropuestas) {
+  const [nombre, clase] = ESTADO_PASO[p.estado] || [p.estado, ""];
+  const pq = porQue(p);
+  let extra = "";
+  const rechazo = p.herramienta === "rechazo";
+  if (p.estado === "pendiente") extra = pintarPendiente(p, tid);
+  else if (p.resultado && p.herramienta !== "terminar" && !rechazo) {
+    extra = `<details class="paso-resultado"><summary>${p.estado === "respondida" ? "Tu respuesta" : "Ver resultado"}</summary><pre>${h(recortar(p.resultado, 6000))}</pre></details>`;
+  }
+  if ((conPropuestas || rechazo) && (p.propuestas || []).length > 1) {
+    extra += `<ul class="propuestas-paso">${p.propuestas.map(q => `<li><strong>${h(q.etiqueta)}</strong>${q.modelo ? ` (${h(q.modelo)})` : ""}: ` +
+      `${q.valida ? h(q.descripcion || q.herramienta || "") : `<span class="invalida">no válida: ${h(q.motivo || "")}</span>`}` +
+      `${q.etiqueta === p.elegida ? " " + chip("elegida", "ok") : ""}</li>`).join("")}</ul>`;
+  }
+  return `<li class="paso-agente ${h(p.estado)}">
+    <div class="paso-linea"><span class="paso-n">${p.n}</span><span class="paso-desc">${h(rechazo ? "Ninguna propuesta sirvió" : p.descripcion || "")}</span>${chip(nombre, clase)}</div>
+    ${pq ? `<p class="paso-porque">${pq}</p>` : ""}${extra}
+  </li>`;
+}
+
+function pintarCuerpoAgente(exp) {
+  const t = exp.tarea, a = exp.agente || {};
+  const pasos = a.pasos || [];
+  const ids = `data-tarea="${h(t.id)}"`;
+  if (exp.terminada) {
+    let html = t.estado === "fallida"
+      ? `<div class="recibo mal">${ICONOS.aviso}<p>El agente no pudo terminar. ${h(t.error || "")}</p></div>`
+      : `<div class="respuesta md">${t.contenido_eliminado ? '<p class="eliminado">Contenido eliminado por la política de retención.</p>' : md(t.respuesta_final)}</div>`;
+    if (t.estado !== "fallida") html += reciboAgente(exp);
+    if (t.estado === "pendiente_revision_humana") html += pintarRevisionHumana(t);
+    const dur = duracion(t);
+    html += `<details class="decidido" data-tarea="${h(t.id)}"${Estado.abiertos.has(t.id) ? " open" : ""}>
+      <summary><span class="decidido-titulo">Cómo lo ha hecho · ${pasos.length} ${pasos.length === 1 ? "paso" : "pasos"}</span>
+      <span class="decidido-coste">${dur ? dur + ", " : ""}${dinero(exp.coste_usd)}</span></summary>
+      <div class="decidido-cuerpo"></div></details>`;
+    return html;
+  }
+  let html = agenteCab(exp);
+  if (pasos.length) html += `<ol class="pasos-agente">${pasos.map(p => filaPaso(p, t.id, false)).join("")}</ol>`;
+  if (t.estado === "pausada") {
+    html += `<div class="agente-pendiente"><p class="pendiente-titulo">SARA se reinició mientras trabajaba en esto.</p>
+      <div class="arreglo-botones"><button type="button" class="primario pequeno" data-ag="continuar" ${ids}>Continuar</button>
+      <button type="button" class="secundario pequeno" data-ag="detener" ${ids}>Terminar aquí</button></div></div>`;
+  } else if (!ESPERA_AGENTE.has(t.estado)) {
+    const fase = (t.fases || []).find(f => f.estado === "en_curso");
+    html += `<div class="trabajando" role="status" aria-live="polite"><span class="pulso" aria-hidden="true"></span>
+      <span class="trabajando-texto">${h((fase && fase.detalle) || "Preparando el agente")}</span>
+      <button type="button" class="secundario pequeno" data-ag="detener" ${ids}>Detener</button></div>`;
+  }
+  return html;
+}
+
+function reciboAgente(exp) {
+  const t = exp.tarea, pasos = (exp.agente || {}).pasos || [];
+  const cambios = pasos.filter(p => p.estado === "ejecutada" && p.modifica).length;
+  const fallos = pasos.filter(p => p.estado === "fallida").length;
+  const partes = [`${pasos.length} ${pasos.length === 1 ? "paso" : "pasos"}, ${cambios ? (cambios === 1 ? "1 cambio" : cambios + " cambios") + " en tu equipo" : "sin cambios en tu equipo"}.`];
+  if (fallos) partes.push(fallos === 1 ? "Un paso falló y el agente lo corrigió o lo explica arriba." : `${fallos} pasos fallaron por el camino.`);
+  const bien = t.integridad === "completa";
+  partes.push(bien ? "Cada paso lo propusieron y revisaron varias IA." : "Algún paso no tuvo revisión entre varias IA.");
+  if (t.estado === "pendiente_revision_humana") partes.push("Falta tu aprobación.");
+  return `<div class="recibo ${bien ? "bien" : "duda"}">${bien ? ICONOS.ok : ICONOS.aviso}<p>${partes.join(" ")}</p></div>`;
+}
+
+function pintarDetalleAgente(exp) {
+  const t = exp.tarea, pasos = (exp.agente || {}).pasos || [];
+  return agenteCab(exp) + pintarAvisos(t) +
+    (pasos.length ? `<ol class="pasos-agente">${pasos.map(p => filaPaso(p, t.id, true)).join("")}</ol>` : '<p class="vacio">Sin pasos.</p>');
+}
+
+async function accionAgente(el, d) {
+  const tid = d.tarea, base = `/api/agente/${encodeURIComponent(tid)}`;
+  if (d.ag === "responder") {
+    const campo = $$("[data-respuesta-paso]").find(x => x.dataset.respuestaPaso === d.paso);
+    const texto = campo ? campo.value.trim() : "";
+    if (!texto) { if (campo) campo.focus(); return; }
+    el.disabled = true;
+    await api(base + "/responder", { metodo: "POST", cuerpo: { paso: d.paso, texto } });
+  } else {
+    el.disabled = true;
+    if (d.ag === "aprobar" || d.ag === "todo") await api(base + "/aprobar", { metodo: "POST", cuerpo: { paso: d.paso, todo: d.ag === "todo" } });
+    else if (d.ag === "no") await api(base + "/descartar", { metodo: "POST", cuerpo: { paso: d.paso } });
+    else if (d.ag === "detener") await api(base + "/detener", { metodo: "POST", cuerpo: {} });
+    else if (d.ag === "continuar") await api(base + "/continuar", { metodo: "POST", cuerpo: {} });
+  }
+  await cargarTurno(tid);
+  programarSondeo();
+  cargarLista();
+  actualizarBotonEnviar();
+}

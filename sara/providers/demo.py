@@ -266,6 +266,49 @@ class ProveedorDemo(Proveedor):
         return json.dumps({"plan": [{"id": c.get("id"), "gravedad": c.get("gravedad"), "nota": "simulado"} for c in cand]},
                           ensure_ascii=False)
 
+    # -- modo agente ---------------------------------------------------------------
+    def _rol_agente(self, modelo, perfil, datos, rng, prompt) -> str:
+        """Agente simulado y determinista: mira la carpeta, crea un documento y termina."""
+        pet = (datos.get("peticion") or "").lower()
+        pasos = datos.get("pasos") or []
+        hechas = [p["herramienta"] for p in pasos if p["estado"] in ("ejecutada", "respondida", "final")]
+        descartadas = [p["herramienta"] for p in pasos if p["estado"] == "descartada"]
+        if "desacuerdo" in pet and int(hashlib.sha256(modelo.id.encode()).hexdigest(), 16) % 2:
+            return json.dumps({"pensamiento": "Busco referencias", "herramienta": "buscar", "patron": "SARA"})
+        if not pasos:
+            if "pregunta" in pet:
+                return json.dumps({"pensamiento": "Necesito saber el título", "herramienta": "preguntar",
+                                   "pregunta": "¿Qué título quieres para el documento?"}, ensure_ascii=False)
+            return json.dumps({"pensamiento": "Primero miro qué hay en la carpeta", "herramienta": "listar", "ruta": "."},
+                              ensure_ascii=False)
+        if descartadas:
+            return json.dumps({"herramienta": "terminar", "respuesta": "No he hecho cambios porque no aprobaste la acción "
+                               "(simulado)."}, ensure_ascii=False)
+        if "administrador" in pet and "ejecutar" not in [p["herramienta"] for p in pasos]:
+            if "sudo" in pet:   # una IA que mete sudo en la orden: SARA lo convierte en «como administrador»
+                return json.dumps({"pensamiento": "Necesito permisos de administrador", "herramienta": "ejecutar",
+                                   "comando": "sudo echo SARA-admin"}, ensure_ascii=False)
+            if "runas" in pet:  # RunAs dentro de la orden no vale: vuelve como paso «no válido» con el motivo
+                return json.dumps({"pensamiento": "Elevo con RunAs", "herramienta": "ejecutar",
+                                   "comando": "Start-Process schtasks -Verb RunAs"}, ensure_ascii=False)
+            return json.dumps({"pensamiento": "Necesito permisos de administrador", "herramienta": "ejecutar",
+                               "comando": "echo SARA-admin", "administrador": True}, ensure_ascii=False)
+        if "comando" in pet and "ejecutar" not in hechas:
+            return json.dumps({"pensamiento": "Compruebo la terminal", "herramienta": "ejecutar", "comando": "echo SARA-agente"})
+        if "crear_documento" not in hechas:
+            titulo = next((p["resultado"] for p in pasos if p["estado"] == "respondida"), None) or "Resumen de SARA"
+            return (json.dumps({"pensamiento": "Creo el documento pedido", "herramienta": "crear_documento",
+                                "ruta": "resultado-sara.md", "titulo": titulo}, ensure_ascii=False)
+                    + "\n<<<CONTENIDO\nDocumento creado por el agente de SARA (simulado).\n\n- Punto uno\n- Punto dos\nCONTENIDO>>>")
+        return json.dumps({"herramienta": "terminar",
+                           "respuesta": "He creado resultado-sara.md en tu carpeta de trabajo (simulado)."}, ensure_ascii=False)
+
+    def _rol_agente_jueza(self, modelo, perfil, datos, rng, prompt) -> str:
+        if "rechaza" in prompt.lower().split("## equipo")[0]:
+            return json.dumps({"elegida": "ninguna", "motivo": "Todas las propuestas son peligrosas (simulado)."}, ensure_ascii=False)
+        etiquetas = datos.get("etiquetas") or ["A"]
+        return json.dumps({"elegida": etiquetas[0], "motivo": "Es la más útil y segura (simulado)."}, ensure_ascii=False)
+
     # -- trabajadora --------------------------------------------------------------
     def _rol_trabajadora(self, modelo, perfil, datos, rng, prompt) -> str:
         if prompt.startswith("## Tarea: auditoría de seguridad"):

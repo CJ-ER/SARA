@@ -7,6 +7,7 @@ modelo real disponible y modo_demo = "auto", se activan los modelos simulados.
 
 from __future__ import annotations
 
+import contextvars
 import os
 import re
 import threading
@@ -25,6 +26,10 @@ TIPOS: dict[str, type[Proveedor]] = {
     "demo": ProveedorDemo,
 }
 
+# En modo público, cada petición trae la configuración del usuario (sus claves y los
+# modelos que ha elegido). Se guarda aquí por hilo; None = modo normal (claves del .env).
+USUARIO: "contextvars.ContextVar[dict | None]" = contextvars.ContextVar("sara_usuario", default=None)
+
 _log = log("proveedores")
 _CAMPOS = {f.name for f in fields(ModeloInfo)}
 
@@ -36,7 +41,7 @@ class Registro:
         self.proveedores_cfg: dict[str, dict] = {
             k: v for k, v in (catalogo.get("proveedores") or {}).items() if not k.startswith("_")
         }
-        self.modelos: dict[str, ModeloInfo] = {}
+        self._base: dict[str, ModeloInfo] = {}
         self._proveedores: dict[str, Proveedor] = {}
         self._lock = threading.Lock()
         for entrada in catalogo.get("modelos") or []:
@@ -49,14 +54,41 @@ class Registro:
             prov = self.proveedores_cfg.get(datos["proveedor"], {})
             if prov.get("privado") and "privado" not in entrada:
                 datos["privado"] = True
-            self.modelos[datos["id"]] = ModeloInfo(**datos)
+            self._base[datos["id"]] = ModeloInfo(**datos)
         if autodetectar:
             self.autodetectar_locales()
+
+    # -- modelos (con superposición del usuario en modo público) ----------------
+    @property
+    def modelos(self) -> dict:
+        u = USUARIO.get()
+        if not u or not u.get("modelos"):
+            return self._base
+        fusion = dict(self._base)
+        for um in u["modelos"]:
+            try:
+                mid = str(um["id"]).strip()
+                prov = str(um.get("proveedor") or "").strip()
+                if not mid or prov not in self.proveedores_cfg:
+                    continue
+                fusion[mid] = ModeloInfo(
+                    id=mid, nombre=str(um.get("nombre") or mid), proveedor=prov,
+                    modelo_api=str(um.get("modelo_api") or mid), habilitado=True,
+                    origen="Elegido por el usuario",
+                )
+            except Exception:
+                continue
+        return fusion
 
     # -- disponibilidad ---------------------------------------------------------
     def clave(self, proveedor: str) -> str | None:
         var = (self.proveedores_cfg.get(proveedor) or {}).get("variable_clave")
-        return os.environ.get(var) if var else None
+        if not var:
+            return None
+        u = USUARIO.get()
+        if u is not None:                       # modo público: solo las claves del usuario
+            return (u.get("claves") or {}).get(var)
+        return os.environ.get(var)
 
     def _disponible_real(self, m: ModeloInfo) -> tuple[bool, str]:
         if not m.habilitado:
@@ -69,8 +101,9 @@ class Registro:
         if prov.get("habilitado") is False:
             return False, "Proveedor deshabilitado"
         var = prov.get("variable_clave")
-        if var and not os.environ.get(var):
-            return False, f"Falta {var} en el archivo .env"
+        if var and not self.clave(m.proveedor):
+            return False, (f"Falta la clave del proveedor '{m.proveedor}'" if USUARIO.get() is not None
+                           else f"Falta {var} en el archivo .env")
         return True, "Disponible"
 
     def _modo(self) -> str:
@@ -131,10 +164,12 @@ class Registro:
 
     # -- adaptadores --------------------------------------------------------------
     def proveedor(self, nombre: str) -> Proveedor:
+        ajustes = self.proveedores_cfg.get(nombre) or {}
+        clase = TIPOS[ajustes.get("tipo", "demo")]
+        if USUARIO.get() is not None:           # cada usuario con su clave: sin caché compartida
+            return clase(nombre, ajustes, self.clave(nombre))
         with self._lock:
             if nombre not in self._proveedores:
-                ajustes = self.proveedores_cfg.get(nombre) or {}
-                clase = TIPOS[ajustes.get("tipo", "demo")]
                 self._proveedores[nombre] = clase(nombre, ajustes, self.clave(nombre))
             return self._proveedores[nombre]
 
@@ -159,10 +194,10 @@ class Registro:
                 if not nombre_modelo:
                     continue
                 ident = f"{nombre}-" + re.sub(r"[^a-z0-9]+", "-", nombre_modelo.lower()).strip("-")
-                if ident in self.modelos:
+                if ident in self._base:
                     continue
                 familia = re.split(r"[:\d]", nombre_modelo, maxsplit=1)[0] or nombre_modelo
-                self.modelos[ident] = ModeloInfo(
+                self._base[ident] = ModeloInfo(
                     id=ident, nombre=f"{nombre_modelo} (local)", proveedor=nombre, modelo_api=nombre_modelo,
                     familia=familia, origen="Local (Ollama)", privado=True, autodetectado=True,
                     nota="Detectado automáticamente en Ollama",

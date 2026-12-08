@@ -420,3 +420,69 @@ dialog input { width: 100%; }
   .lateral { transition: none; }
   .decidido > summary::before { transition: none; }
 }
+
+/* Modo público: configuración de IA por usuario */
+#dialogo-sesion { max-width: 580px; width: 92vw; }
+#dialogo-sesion .campo { display: block; margin: .6rem 0; }
+#dialogo-sesion input[type=password], #dialogo-sesion input[type=text] { width: 100%; }
+.sesion-modelo { display: grid; grid-template-columns: 1fr auto 1fr auto; gap: .4rem; margin: .4rem 0; align-items: center; }
+.sesion-modelo input, .sesion-modelo select { width: 100%; }
+.sesion-modelo .sm-quitar { padding: .3rem .55rem; }
+
+/* Avisos de conexión y de claves (modo público) */
+.aviso-conexion {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 50; text-align: center;
+  padding: .5rem 1rem; font-size: .9rem; background: var(--acento, #3a6ea5); color: #fff;
+}
+
+/* ---------------------------------------------------------------- modo agente */
+.boton-agente.activo { color: var(--azul-vivo); border-color: var(--azul-vivo); background: var(--azul-suave); }
+.barra-agente { display: grid; grid-template-columns: 2fr 1fr; gap: .6rem; margin-top: .45rem; padding-top: .45rem; border-top: 1px dashed var(--borde); }
+.barra-agente .campo { margin: 0; font-size: .78rem; }
+#agente-carpeta { font-family: var(--mono); font-size: .82rem; }
+.boton-agente .texto-corto { display: none; }
+@media (max-width: 640px) {
+  .barra-agente { grid-template-columns: 1fr 1fr; gap: .45rem; }
+  .barra-agente select { font-size: .8rem; }
+  .boton-agente .texto-largo { display: none; }
+  .boton-agente .texto-corto { display: inline; }
+}
+.punto.espera { background: var(--ambar); animation: none; }
+.agente-cab { font-size: .85rem; color: var(--tinta-2); margin: 0 0 .55rem; overflow-wrap: anywhere; }
+.agente-cab code, .agente-pendiente code, .nota code { font-family: var(--mono); font-size: .8em; background: var(--superficie-2); padding: 0 .3rem; border-radius: 4px; }
+.pasos-agente { list-style: none; margin: .3rem 0 .6rem; padding: 0 0 0 .2rem; border-left: 2px solid var(--borde); }
+.paso-agente { position: relative; padding: .4rem 0 .4rem 1rem; }
+.paso-agente::before { content: ""; position: absolute; left: -.42rem; top: .78rem; width: .62rem; height: .62rem; border-radius: 50%;
+  background: var(--borde-fuerte); box-shadow: 0 0 0 3px var(--papel); }
+.paso-agente.ejecutada::before, .paso-agente.final::before, .paso-agente.respondida::before { background: var(--verde); }
+.paso-agente.fallida::before, .paso-agente.bloqueada::before { background: var(--rojo); }
+.paso-agente.pendiente::before, .paso-agente.rechazada::before { background: var(--ambar); }
+.paso-agente.ejecutando::before, .paso-agente.aprobada::before { background: var(--azul-vivo); animation: latido 1.4s ease-in-out infinite; }
+.paso-linea { display: flex; align-items: baseline; gap: .55rem; flex-wrap: wrap; }
+.paso-n { font-variant-numeric: tabular-nums; color: var(--tinta-2); font-size: .78rem; min-width: 1.1rem; }
+.paso-desc { flex: 1; min-width: 12rem; overflow-wrap: anywhere; font-size: .93rem; }
+.paso-porque { margin: .15rem 0 0 1.65rem; font-size: .8rem; color: var(--tinta-2); line-height: 1.45; }
+.paso-resultado { margin: .25rem 0 0 1.65rem; font-size: .8rem; }
+.paso-resultado summary { cursor: pointer; color: var(--azul-vivo); width: fit-content; }
+.paso-resultado pre, .agente-pendiente pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 18rem; overflow: auto;
+  background: var(--superficie-2); border: 1px solid var(--borde); border-radius: 8px; padding: .55rem .7rem;
+  font-family: var(--mono); font-size: .78rem; line-height: 1.5; margin: .35rem 0 0; }
+.agente-pendiente { margin: .5rem 0 .2rem 1.65rem; border: 1px solid var(--ambar); background: var(--ambar-suave);
+  border-radius: 12px; padding: .75rem .9rem; }
+.agente-pendiente .pendiente-titulo { margin: 0 0 .35rem; font-weight: 600; color: var(--tinta); }
+.agente-pendiente pre { background: var(--superficie); }
+.agente-pendiente textarea { width: 100%; resize: vertical; margin: .2rem 0 0; }
+.agente-pendiente .nota { margin: .2rem 0 0; }
+.agente-pendiente.admin { border-color: var(--rojo); background: var(--rojo-suave); }
+.aviso-admin { display: flex; gap: .5rem; align-items: flex-start; margin: .5rem 0 0; font-size: .85rem; line-height: 1.45; }
+.aviso-admin .icono-recibo { color: var(--rojo); flex: none; margin-top: .1rem; }
+.cambio { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.cambio span { font-size: .74rem; color: var(--tinta-2); }
+@media (max-width: 640px) { .cambio { grid-template-columns: 1fr; } .agente-pendiente, .paso-porque, .paso-resultado { margin-left: .4rem; } }
+.tabla-desplazable { overflow-x: auto; }
+.tabla-mini { border-collapse: collapse; font-size: .8rem; margin-top: .3rem; background: var(--superficie); }
+.tabla-mini th, .tabla-mini td { border: 1px solid var(--borde); padding: .2rem .45rem; text-align: left; }
+.propuestas-paso { margin: .25rem 0 0 1.65rem; padding-left: 1rem; font-size: .78rem; color: var(--tinta-2); }
+.propuestas-paso li { margin: .12rem 0; }
+.propuestas-paso .invalida { color: var(--rojo); }
+.trabajando .pequeno { margin-left: auto; }

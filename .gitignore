@@ -3,3 +3,9 @@ data/
 __pycache__/
 *.pyc
 .DS_Store
+experimento/resultados/**/*.db
+experimento/resultados/**/*.db-*
+experimento/resultados/**/logs/
+experimento/resultados/**/registro.log
+experimento/resultados/*-demo/
+experimento/ultimo-error.txt

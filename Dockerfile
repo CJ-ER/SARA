@@ -16,6 +16,6 @@ USER sara
 
 EXPOSE 8765
 VOLUME ["/app/data"]
-HEALTHCHECK --interval=30s --timeout=5s CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/api/salud', timeout=3)" || exit 1
+HEALTHCHECK --interval=30s --timeout=5s CMD python -c "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:'+os.environ.get('PORT','8765')+'/api/salud', timeout=3)" || exit 1
 
 CMD ["python", "-m", "sara", "servidor", "--no-abrir"]
