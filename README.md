@@ -30,16 +30,19 @@ Cualquiera puede usarlo con **sus propias cuentas** (OpenAI, Anthropic/Claude, G
 
 ## ¿Funciona? Un experimento con respuestas conocidas
 
-![SARA acertó 58 de 60: una menos que la mejor IA sola y 3 más que la votación](experimento/resultados/20261208-0100/grafico.svg)
+![SARA acertó 60 de 60: una más que la mejor IA sola y 3 más que la votación](experimento/resultados/20261208-1157/grafico.svg)
 
-60 preguntas que se pueden comprobar sin discusión (cuentas de varios pasos, contar letras, calendario, decimales y problemas con trampa), cuatro modelos baratos de OpenRouter y 0,25 USD en total:
+60 preguntas que se pueden comprobar sin discusión (cuentas de varios pasos, contar letras, calendario, decimales y problemas con trampa), cuatro modelos baratos de OpenRouter y 0,24 USD en total. Es la segunda medición: SARA 1.2.0 y un banco de preguntas nuevo.
 
-- **SARA acertó 58.** La mejor IA sola, Gemma 4 31B, 59; la votación de las trabajadoras, 55; los otros tres modelos, entre 46 y 53.
-- Con 60 preguntas ninguna diferencia con SARA es concluyente (prueba de McNemar: p = 1 frente a Gemma y p = 0,375 frente a la votación). Lo que sí se ve: SARA queda a una pregunta del mejor modelo sin saber de antemano cuál es, y por encima de los otros tres y de la votación.
-- **La jueza rescata y la jueza estropea.** En cuatro preguntas las trabajadoras empataban o la mayoría se equivocaba, y la jueza se quedó con la respuesta correcta (la captura de [Ciclo de una petición](#ciclo-de-una-petición-apartado-2-del-documento) es una de ellas). Las dos que falló SARA también las decidió la jueza: en una apoyó una cuenta errónea frente a dos correctas y en la otra eligió mal en un empate, en ambas con una confianza del 95–100 %.
-- **Precio:** unos 0,004 USD y 44 s por pregunta con SARA, frente a 0,0002 USD y 1,6 s de Gemma sola.
+- **SARA acertó las 60.** La mejor IA sola, Gemma 4 31B, acertó 59; la votación de las trabajadoras, 57; los otros tres modelos, entre 44 y 57.
+- Con 60 preguntas, ninguna diferencia con SARA es concluyente (prueba de McNemar: p = 1 frente a Gemma y p = 0,25 frente a la votación).
+- **Lo que marca la diferencia son las comprobaciones exactas.** En 50 de las 60 preguntas, SARA calculó la respuesta por su cuenta (cuentas, fechas, letras y comparaciones) y se la enseñó a la jueza. La votación falló 3 de esas 50, porque dos trabajadoras coincidieron en un día equivocado o porque las tres respondieron distinto, y SARA acertó las tres. El modelo que hizo de jueza falló 3 preguntas cuando respondió solo; como jueza, con las comprobaciones delante, no falló ninguna.
+- **Lo que no demuestra.** Esas comprobaciones son cálculo, no inteligencia: un solo modelo con calculadora también las tendría. En los 10 problemas con trampa, donde no se puede comprobar nada, acertaron todos los modelos, así que esta vez no distinguen a nadie. Y como SARA declaró un 100 % de confianza en todo y lo acertó todo, el ajuste de la confianza no se puso a prueba.
+- **Precio:** unos 0,004 USD y 38 s por pregunta con SARA, frente a 0,0002 USD y 1,3 s con Gemma sola.
 
-Informe completo, las 300 respuestas y una comprobación independiente de las cifras en [`experimento/resultados/20261208-0100/`](experimento/resultados/20261208-0100/informe.md). Cómo se hizo y cómo repetirlo: [`experimento/README.md`](experimento/README.md).
+**La primera medición** (SARA 1.1.0, otro banco de preguntas) dio 58 de 60, una menos que Gemma. Los dos fallos los decidió la jueza: apoyó una cuenta errónea frente a dos correctas y eligió mal un día de la semana en un empate, las dos veces con un 95–100 % de confianza. De ahí sale la versión 1.2.0. Al releer aquellas respuestas con sus comprobaciones, ningún veredicto contradice la corrección del experimento, las dos conclusiones equivocadas de la jueza quedan marcadas y su confianza baja al 30 %.
+
+Informes completos, todas las respuestas y una comprobación independiente de las cifras: [segunda medición](experimento/resultados/20261208-1157/informe.md) y [primera](experimento/resultados/20261208-0100/informe.md), con [su relectura](experimento/resultados/20261208-0100/relectura-1.2.0.md). Cómo se hizo y cómo repetirlo: [`experimento/README.md`](experimento/README.md).
 
 ---
 
@@ -123,7 +126,7 @@ Mientras no haya al menos **dos modelos reales** disponibles (por ejemplo, sin c
 **Errores (5.1).** Una evaluadora solo puede *sospechar* un error. Para **confirmarlo** hacen falta:
 
 - la evidencia de la jueza;
-- una corroboración independiente: otra evaluadora o la comprobación automática, que en cuentas aritméticas calcula el resultado exacto. Si la jueza es la autora de la propuesta, se exige doble corroboración.
+- una corroboración independiente: otra evaluadora o una comprobación exacta, que calcula el resultado en cuentas, fechas, recuentos de letras y comparaciones de números. Si la jueza es la autora de la propuesta, se exige doble corroboración.
 
 Un error no confirmado **nunca** sanciona. Desde la interfaz puedes confirmar o descartar errores (revisión humana).
 
@@ -215,7 +218,7 @@ sara/
   judge.py        JUDGE: consulta y validación de las decisiones de la jueza
   learning.py     LEARNING: errores confirmados, regla de consecutivos y recuperación
   memory.py       MEMORY: perfiles de rendimiento, estado de los modelos y retención
-  verifiers.py    Comprobación determinista de cuentas (sin eval: árbol sintáctico)
+  verifiers.py    Comprobaciones exactas: cuentas (sin eval), fechas, letras y comparaciones
   prompts.py      Instrucciones a los modelos en cada papel
   servidores.py   Auditoría: catálogo, lista blanca, ocultar secretos y SSH
   agente.py       Agente: herramientas, confinamiento, permisos y comandos bloqueados
@@ -296,7 +299,7 @@ El documento marca estas tecnologías como *propuesta técnica*, así que se pue
 ## Límites (apartado 1.5.2)
 
 - Que varios modelos coincidan **no demuestra** que tengan razón. La confianza es una valoración, no una garantía.
-- La comprobación automática solo cubre cuentas aritméticas. El resto depende de las evidencias que aporten los modelos.
+- Las comprobaciones exactas solo cubren cuentas, fechas, recuentos de letras y comparaciones de números, y solo cuando la petición es inequívoca. El resto depende de las evidencias que aporten los modelos.
 - Los modelos simulados del modo demo sirven para ver el mecanismo, no para obtener respuestas.
 
 ## Cómo citar

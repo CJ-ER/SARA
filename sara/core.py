@@ -830,6 +830,53 @@ class Sara:
                 self._fase(tid, "supervision", "hecha",
                            f"Resuelto por {self.reg.modelos[jueza_actual].nombre} en {ronda} ronda(s)")
 
+        # ---- 6 bis. La conclusión frente a las comprobaciones exactas -----------------------------
+        # Si la petición pide algo que se puede calcular con exactitud y la conclusión de la jueza no
+        # coincide, la jueza la revisa una vez con la comprobación delante. Si sigue sin coincidir, se avisa.
+        chk = None
+        revision_conclusion = None
+        if decision and t.get("tipo") != "auditoria":
+            chk = verifiers.verificar_conclusion(t["peticion"], decision["conclusion"])
+        if chk and chk["veredicto"] == "incorrecta":
+            antes = chk
+            if costs.gasto_tarea(self.bd, tid) < float(t["presupuesto_usd"]):
+                self._fase(tid, "supervision", "en_curso",
+                           "La conclusión no coincide con la comprobación exacta: la jueza la revisa")
+                mostradas = []
+                for etiqueta, p in sorted(actuales.items()):
+                    item = {"etiqueta": etiqueta, "texto": p["texto"], "version": p["version"]}
+                    if p["version"] > 1:
+                        item["texto_original"] = originales[etiqueta]["texto"]
+                    mostradas.append(item)
+                evid = [{**e, "version": actuales[e["propuesta"]]["version"]}
+                        for e in verifiers.comprobar(t["peticion"], list(actuales.values()))]
+                aviso_conclusion = {"tipo": "comprobacion_conclusion", "propuesta": "conclusión de la jueza",
+                                    "veredicto": "incorrecta", "detalle": chk["detalle"],
+                                    "resultado_correcto": chk["resultado_correcto"]}
+                nota = {"ronda": ronda, "propuesta": "conclusión de la jueza",
+                        "solicitud": "Revisa la conclusión: no coincide con la comprobación exacta.",
+                        "resultado": chk["detalle"]}
+                decision_r, motivo = await judge.consultar(
+                    self, jueza_actual, t, mostradas, resumen_jueza, evid + desacuerdos + [aviso_conclusion],
+                    etiquetas_eval, ronda, False, historial + [nota])
+                self.bd.insertar("revisiones_jueza", {
+                    "id": nuevo_id("rv"), "tarea_id": tid, "jueza_id": jueza_actual, "ronda": ronda,
+                    "accion": "revisar_conclusion" if decision_r else "fallo",
+                    "contenido": decision_r if decision_r else {"motivo": motivo},
+                    "valida": int(decision_r is not None), "creada_en": ahora_iso(),
+                })
+                if decision_r is not None:
+                    decision = decision_r
+                    chk = verifiers.verificar_conclusion(t["peticion"], decision["conclusion"])
+                self._fase(tid, "supervision", "hecha",
+                           f"Resuelto por {self.reg.modelos[jueza_actual].nombre}; conclusión revisada "
+                           f"con la comprobación exacta")
+                revision_conclusion = {"antes": antes, "despues": chk}
+            else:
+                avisos.append("Presupuesto de la tarea alcanzado: la jueza no pudo revisar su conclusión.")
+            if chk and chk["veredicto"] == "incorrecta":
+                avisos.append("La respuesta final no coincide con la comprobación exacta: " + chk["detalle"])
+
         # ---- 7. Consolidación ------------------------------------------------------------------------
         self._fase(tid, "consolidacion", "en_curso")
         trazabilidad = {
@@ -843,10 +890,17 @@ class Sara:
             "rondas_correccion": len({h["ronda"] for h in historial}),
             "historial_correcciones": historial,
             "comprobaciones_deterministas": evid_originales,
+            "comprobacion_conclusion": chk,
+            "revision_conclusion": revision_conclusion,
         }
         if decision:
             resolucion = {**decision, "modo": "jueza", "trazabilidad": trazabilidad}
-            confianza = decision["confianza"]
+            confianza, ajuste = self.calibrar_confianza(decision["confianza"], chk, list(originales.values()))
+            if ajuste:
+                resolucion["confianza"] = confianza
+                resolucion["justificacion_confianza"] = (
+                    f"{decision.get('justificacion_confianza') or ''} {ajuste['motivo']}".strip())
+                resolucion["ajuste_confianza"] = ajuste
             for f in ev["filas"]:
                 q = decision["calidad_evaluadoras"].get(f["etiqueta_evaluadora"])
                 if q is not None:
@@ -895,6 +949,28 @@ class Sara:
                            coste_usd=round(costs.gasto_tarea(self.bd, tid), 6))
         evento(_log, "Tarea completada", tarea=tid, estado=estado, integridad=integridad)
         return recuperaciones
+
+    @staticmethod
+    def calibrar_confianza(confianza: float, chk: dict | None, propuestas: list[dict]) -> tuple[float, dict | None]:
+        """Ajusta la confianza de la jueza con lo que se puede medir.
+
+        - Si una comprobación exacta confirma la conclusión, la confianza sube al menos a 0,95.
+        - Si la contradice, baja como mucho a 0,3.
+        - Si no hay comprobación y las respuestas independientes declaran resultados distintos, la
+          confianza no puede pasar de 0,5 + 0,4 × (parte que coincide): 2 de 3 → 0,77; 1 de 3 → 0,63."""
+        def ajuste(final: float, motivo: str) -> tuple[float, dict]:
+            return final, {"original": confianza, "final": final, "motivo": motivo}
+
+        if chk and chk["veredicto"] == "correcta":
+            return ajuste(0.95, "La conclusión coincide con la comprobación exacta.") if confianza < 0.95 else (confianza, None)
+        if chk and chk["veredicto"] == "incorrecta":
+            return ajuste(0.3, "La conclusión no coincide con la comprobación exacta.") if confianza > 0.3 else (confianza, None)
+        ac = verifiers.acuerdo([p.get("texto") or "" for p in propuestas])
+        if ac and ac[0] < ac[1]:
+            tope = round(0.5 + 0.4 * ac[0] / ac[1], 2)
+            if confianza > tope:
+                return ajuste(tope, f"Solo {ac[0]} de {ac[1]} respuestas independientes dan el mismo resultado.")
+        return confianza, None
 
     def _comprobar_jueza_fallida(self, jueza_id: str) -> None:
         """Si la jueza falla dos veces en el periodo, se convoca una elección extraordinaria."""

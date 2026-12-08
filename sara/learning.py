@@ -90,8 +90,8 @@ class Aprendizaje:
         for etiqueta, ev in deterministas.items():
             if etiqueta in confirmadas or etiqueta not in originales:
                 continue
-            nuevo(etiqueta, "razonamiento", "Resultado numérico incorrecto", ev["detalle"], "confirmado",
-                  "verificador", "verificador_determinista", None)
+            nuevo(etiqueta, "razonamiento", ev.get("error") or "Resultado numérico incorrecto", ev["detalle"],
+                  "confirmado", "verificador", "verificador_determinista", None)
 
         # 3) sospechas de las evaluadoras que nadie confirmó: se registran, no sancionan
         ya = {c["propuesta_id"] for c in casos}

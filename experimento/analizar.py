@@ -146,6 +146,12 @@ def analizar(carpeta: Path | str) -> dict:
     solas: set[str] = set()                 # modelos con alguna respuesta «sola» (fuera de SARA)
     fallos_sara: list[dict] = []
     preguntas = {q["id"]: q.get("pregunta", "") for q in banco}
+    # Comprobaciones exactas (SARA 1.2 en adelante): en qué preguntas actuaron y qué pasó.
+    con_campo = any("comprobacion" in r for r in registros)
+    por_comprobacion: dict[str, dict[str, list[bool]]] = {"con": defaultdict(list), "sin": defaultdict(list)}
+    comprobadas_cat: Counter = Counter()
+    revisiones = {"preguntas": 0, "corregidas": 0, "persisten": 0}
+    brier: dict[str, list[float]] = {"sara": [], "jueza": []}
     for r in registros:
         cat = r["categoria"]
         sistemas = {}
@@ -177,6 +183,20 @@ def analizar(carpeta: Path | str) -> dict:
             latencias[SARA].append(float(r["duracion_sara_s"]))
         if r.get("confianza") is not None:
             confianza["acierto" if sistemas[SARA] else "fallo"].append(float(r["confianza"]))
+            brier["sara"].append((float(r["confianza"]) - sistemas[SARA]) ** 2)
+        if r.get("confianza_jueza") is not None:
+            brier["jueza"].append((float(r["confianza_jueza"]) - sistemas[SARA]) ** 2)
+        if con_campo:
+            grupo = "con" if r.get("comprobacion") else "sin"
+            comprobadas_cat[cat] += grupo == "con"
+            for nombre, ok in sistemas.items():
+                por_comprobacion[grupo][nombre].append(ok)
+        rc = r.get("revision_conclusion")
+        if rc:
+            revisiones["preguntas"] += 1
+            despues = (rc.get("despues") or {}).get("veredicto")
+            revisiones["corregidas"] += despues == "correcta"
+            revisiones["persisten"] += despues == "incorrecta"
         if r.get("jueza_id"):
             juezas[nombres.get(r["jueza_id"], r["jueza_id"])] += 1
         if r.get("estado") == "fallida" or not sara:
@@ -227,6 +247,15 @@ def analizar(carpeta: Path | str) -> dict:
         "lecciones": _lecciones(carpeta, {r.get("tarea_id") for r in registros if r.get("tarea_id")}, nombres),
         "modelos_solos": sorted(solas),
         "fallos_sara": fallos_sara,
+        "brier": {k: (sum(v) / len(v) if v else None) for k, v in brier.items()},
+        "comprobaciones": None if not con_campo else {
+            "preguntas": sum(comprobadas_cat.values()),
+            "por_categoria": {cat: {"con": comprobadas_cat[cat], "n": len(next(iter(v.values()), []))}
+                              for cat, v in por_cat.items()},
+            **{grupo: {nombre: {"aciertos": sum(v), "n": len(v)} for nombre, v in sistemas.items()}
+               for grupo, sistemas in por_comprobacion.items()},
+            "revisiones_conclusion": revisiones,
+        },
     }
     (carpeta / "resumen.json").write_text(json.dumps(resumen, ensure_ascii=False, indent=1), encoding="utf-8")
     (carpeta / "informe.md").write_text(informe(resumen), encoding="utf-8")
@@ -236,7 +265,9 @@ def analizar(carpeta: Path | str) -> dict:
     marcados = set(solas) if lec.get("con_lecciones") else set()
     for idioma, nombre in (("es", "grafico.svg"), ("en", "grafico-en.svg")):
         (carpeta / nombre).write_text(grafico(filas_grafico, n, idioma, marcados=marcados, lecciones=lec,
-                                              demo=bool(meta.get("demo"))), encoding="utf-8")
+                                              demo=bool(meta.get("demo")),
+                                              exactas=(resumen["comprobaciones"] or {}).get("preguntas", 0)),
+                                      encoding="utf-8")
     return resumen
 
 
@@ -275,6 +306,65 @@ def _linea_lecciones(res: dict) -> list[str]:
             f"confirmados en preguntas anteriores de esta misma ejecución: {lec['con_lecciones']} de "
             f"{lec['respuestas']} respuestas de trabajadora llevaban al menos una. La respuesta sola del modelo "
             "que hace de jueza no lleva lecciones."]
+
+
+def _num(x: float | None, dec: int = 3) -> str:
+    return "—" if x is None else f"{x:.{dec}f}".replace(".", ",")
+
+
+def _linea_brier(res: dict) -> list[str]:
+    b = res.get("brier") or {}
+    if b.get("sara") is None:
+        return []
+    linea = f"- Error de calibración de la confianza (puntuación de Brier; 0 es perfecto, más bajo es mejor): SARA {_num(b['sara'])}"
+    if b.get("jueza") is not None and abs(b["jueza"] - b["sara"]) > 1e-9:
+        linea += f"; con la confianza que dio la jueza, antes del ajuste de SARA: {_num(b['jueza'])}"
+    return [linea + "."]
+
+
+def _seccion_comprobaciones(res: dict) -> list[str]:
+    c = res.get("comprobaciones")
+    if not c:
+        return []
+    n = res["n_preguntas"]
+    cats = ", ".join(f"{CATEGORIAS.get(cat, cat)} {v['con']}/{v['n']}" for cat, v in c["por_categoria"].items())
+    lineas = ["", "## Comprobaciones exactas", "",
+              f"SARA calculó la respuesta exacta en {c['preguntas']} de {n} preguntas ({cats}) y se la enseñó a la "
+              "jueza como evidencia. Las respuestas «solas» de cada modelo no pasan por ellas.", ""]
+    mejor = res.get("mejor_individual")
+    nombres = [SARA, VOTACION] + ([mejor] if mejor else [])
+    con, sin = c.get("con") or {}, c.get("sin") or {}
+    def celda(grupo: dict, nombre: str) -> str:
+        v = grupo.get(nombre) or {"aciertos": 0, "n": 0}
+        return f"{v['aciertos']}/{v['n']}" if v["n"] else "—"
+    lineas += ["| Sistema | Con comprobación exacta | Sin comprobación |", "|---|---|---|"]
+    for nombre in nombres:
+        lineas.append(f"| {nombre} | {celda(con, nombre)} | {celda(sin, nombre)} |")
+    rv = c.get("revisiones_conclusion") or {}
+    if rv.get("preguntas"):
+        lineas += ["", f"La conclusión de la jueza contradijo la comprobación exacta en {rv['preguntas']} pregunta(s): "
+                   f"al revisarla con la comprobación delante, la corrigió en {rv['corregidas']}"
+                   + (f" y la mantuvo en {rv['persisten']} (SARA avisó y bajó la confianza)." if rv.get("persisten") else ".")]
+    else:
+        lineas += ["", "La conclusión de la jueza no contradijo ninguna comprobación exacta."]
+    return lineas
+
+
+def _linea_metodo_comprobaciones(res: dict) -> str:
+    c = res.get("comprobaciones")
+    if not c:
+        return ("- El comprobador de cuentas de SARA no interviene (las preguntas llevan una instrucción de formato y "
+                "no son «solo una cuenta»): todas las respuestas son de los modelos.")
+    linea = (f"- Las comprobaciones exactas de SARA (cuentas, calendario, recuento de letras y comparación de números) "
+             f"actuaron en {c['preguntas']} de {res['n_preguntas']} preguntas, igual que en uso normal: calculan el "
+             "resultado y se lo enseñan a la jueza.")
+    if c["preguntas"] >= res["n_preguntas"] / 2:
+        linea += (" Cubren gran parte de este banco porque sus categorías son, a propósito, de respuesta calculable; "
+                  "en preguntas de otro tipo actúan mucho menos.")
+    sin = [CATEGORIAS.get(cat, cat) for cat, v in c["por_categoria"].items() if v["con"] == 0]
+    if sin:
+        linea += " En " + ", ".join(f"«{s}»" for s in sin) + " no actúan: ahí todo depende de los modelos y de la jueza."
+    return linea
 
 
 def informe(res: dict) -> str:
@@ -319,10 +409,12 @@ def informe(res: dict) -> str:
             confianza = "—" if f.get("confianza") is None else _pct(f["confianza"])
             lineas.append(f"| {f['pregunta'].replace('|', '/')} | {f['esperado']} | {f['sara'] if f['sara'] is not None else '—'} "
                           f"({confianza}) | {otros} |")
+    lineas += _seccion_comprobaciones(res)
     conf = res["confianza_media"]
     lineas += ["", "## Calibración y funcionamiento", "",
                f"- Confianza media que declara SARA cuando acierta: {_pct(conf.get('acierto'))}; cuando falla: "
                f"{_pct(conf.get('fallo'))}.",
+               *_linea_brier(res),
                f"- Jueza en las preguntas: " + (", ".join(f"{k} ({v})" for k, v in res["juezas"].items()) or "—") + ".",
                f"- Preguntas en las que SARA no dio respuesta: {res['tareas_sin_respuesta_de_sara']}."]
     vacias = {k: v for k, v in (res.get("respuestas_vacias") or {}).items() if v}
@@ -343,8 +435,7 @@ def informe(res: dict) -> str:
                "valor) y se compara con la respuesta calculada. La misma regla vale para todos los sistemas.",
                "- Para comparar en igualdad se desactivó la pausa automática de un modelo tras errores seguidos; "
                "el resto de SARA funciona como en uso normal.",
-               "- El comprobador de cuentas de SARA no interviene (las preguntas llevan una instrucción de formato y "
-               "no son «solo una cuenta»): todas las respuestas son de los modelos.",
+               _linea_metodo_comprobaciones(res),
                "- Modelos: " + ", ".join(res["modelos"]) + "."]
     return "\n".join(lineas) + "\n"
 
@@ -356,6 +447,8 @@ _TXT = {
            "demo": "Modelos simulados: las cifras no significan nada. ",
            "nota": "† Respondió por su cuenta, sin lecciones; las trabajadoras llevaban lecciones de SARA "
                    "en {c} de {t} respuestas.",
+           "exactas": "SARA, además, calcula con exactitud cuentas, fechas, letras y comparaciones: lo hizo en "
+                      "{k} de {n} preguntas.",
            "inicio": "SARA acertó {ks} de {n}: ", "mejor": "la mejor IA sola", "voto": "la votación",
            "neutro": "Aciertos sobre {n} preguntas",
            SARA: "SARA (con jueza)", VOTACION: "Votación de las trabajadoras"},
@@ -364,6 +457,8 @@ _TXT = {
            "demo": "Simulated models: the numbers mean nothing. ",
            "nota": "† Answered on its own, without lessons; workers carried SARA's lessons "
                    "in {c} of {t} answers.",
+           "exactas": "SARA also computes arithmetic, dates, letter counts and comparisons exactly: "
+                      "it did so in {k} of {n} questions.",
            "inicio": "SARA got {ks} of {n} right: ", "mejor": "the best single model", "voto": "the majority vote",
            "neutro": "Accuracy on {n} questions",
            SARA: "SARA (with judge)", VOTACION: "Majority vote of workers"},
@@ -411,7 +506,7 @@ def escala(filas: list[dict]) -> tuple[float, list[float]]:
 
 
 def grafico(filas: list[dict], n: int, idioma: str = "es", marcados: set[str] | frozenset = frozenset(),
-            lecciones: dict | None = None, demo: bool = False) -> str:
+            lecciones: dict | None = None, demo: bool = False, exactas: int = 0) -> str:
     """Puntos con su intervalo: SARA en azul (es el sujeto) y con su cifra; el resto en gris, se lee en el eje.
 
     Tres tamaños de letra: 15 (título y nombres), 13 (clave, cifra y nota), 12 (marcas del eje)."""
@@ -420,9 +515,12 @@ def grafico(filas: list[dict], n: int, idioma: str = "es", marcados: set[str] | 
     piso, marcas = escala(filas)
     x = lambda v: izq + (der - izq) * (v - piso) / (1 - piso)  # noqa: E731
     base = arriba + alto_fila * len(filas)
-    nota = (t["nota"].format(c=lecciones["con_lecciones"], t=lecciones["respuestas"])
-            if marcados and lecciones and lecciones.get("con_lecciones") else None)
-    alto = base + (62 if nota else 38)
+    notas = []
+    if marcados and lecciones and lecciones.get("con_lecciones"):
+        notas.append(t["nota"].format(c=lecciones["con_lecciones"], t=lecciones["respuestas"]))
+    if exactas:                   # SARA no responde solo con modelos: que el gráfico lo diga
+        notas.append(t["exactas"].format(k=exactas, n=n))
+    alto = base + (42 + 20 * len(notas) if notas else 38)
     titulo = titulo_grafico(filas, n, idioma)
     p = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{ancho}" height="{alto}" viewBox="0 0 {ancho} {alto}" '
          f'font-family="system-ui, -apple-system, Segoe UI, sans-serif" role="img" aria-label="{_esc(titulo)}">',
@@ -450,8 +548,8 @@ def grafico(filas: list[dict], n: int, idioma: str = "es", marcados: set[str] | 
             valor = f"{f['tasa'] * 100:.0f} %" if idioma == "es" else f"{f['tasa'] * 100:.0f}%"
             p.append(f'<text x="{min(x(alto_ic) + 12, ancho - 8):.1f}" y="{y + 4.5:.1f}" font-size="13" '
                      f'fill="#191919"{peso}>{valor}</text>')
-    if nota:
-        p.append(f'<text x="24" y="{base + 48}" font-size="13" fill="#666666">{_esc(nota)}</text>')
+    for i, nota in enumerate(notas):
+        p.append(f'<text x="24" y="{base + 48 + 20 * i}" font-size="13" fill="#666666">{_esc(nota)}</text>')
     p.append("</svg>")
     return "\n".join(p) + "\n"
 

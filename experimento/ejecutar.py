@@ -96,11 +96,18 @@ class Ejecucion:
             return registro
         t = exp["tarea"]
         resolucion = t.get("resolucion") or {}
+        traza = resolucion.get("trazabilidad") or {}
+        ajuste = resolucion.get("ajuste_confianza") or {}
         registro.update({
             "tarea_id": t["id"], "estado": t["estado"], "integridad": t.get("integridad"),
             "jueza_id": t.get("jueza_id"), "trabajadoras": t.get("trabajadoras") or [],
             "confianza": t.get("confianza"),
-            "rondas_correccion": (resolucion.get("trazabilidad") or {}).get("rondas_correccion"),
+            # La confianza que dio la jueza antes de que SARA la ajustara con lo que se puede medir.
+            "confianza_jueza": ajuste.get("original", t.get("confianza")) if resolucion.get("modo") == "jueza" else None,
+            # Comprobaciones exactas que actuaron en la pregunta y, si la conclusión las contradijo, la revisión.
+            "comprobacion": sorted({e.get("tipo") for e in traza.get("comprobaciones_deterministas") or []}),
+            "revision_conclusion": traza.get("revision_conclusion"),
+            "rondas_correccion": traza.get("rondas_correccion"),
             "coste_sara_usd": exp.get("coste_usd"), "duracion_sara_s": _segundos(t.get("creada_en"), t.get("terminada_en")),
             "sara": {"texto": t.get("respuesta_final"), **P.puntuar(t.get("respuesta_final"), q)},
             "modelos": {},
@@ -189,7 +196,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--por-categoria", type=int, default=10, help="preguntas por categoría (6 categorías)")
     ap.add_argument("--concurrencia", type=int, default=3)
     ap.add_argument("--tope-usd", type=float, default=1.5, help="gasto máximo del experimento")
-    ap.add_argument("--semilla", type=int, default=20261208)
+    ap.add_argument("--semilla", type=int, default=20261209,
+                    help="semilla del banco de preguntas (SARA 1.1.0 se midió con 20261208)")
     ap.add_argument("--demo", action="store_true", help="modelos simulados: comprueba el montaje sin coste")
     ap.add_argument("--continuar", help="carpeta de una ejecución anterior para completarla")
     ap.add_argument("--salida", default=str(RAIZ / "experimento" / "resultados"))

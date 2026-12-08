@@ -1,0 +1,22 @@
+{
+ "fecha": "2026-12-08T11:57:16+01:00",
+ "version_sara": "1.2.0",
+ "demo": false,
+ "semilla": 20261209,
+ "por_categoria": 10,
+ "concurrencia": 3,
+ "tope_usd": 1.5,
+ "modelos": {
+  "or-gemma-4-31b-pago": "Gemma 4 31B",
+  "or-llama-3-3-70b": "Llama 3.3 70B",
+  "or-mistral-small-3-2": "Mistral Small 3.2",
+  "or-qwen3-235b-2507": "Qwen3 235B 2507"
+ },
+ "ajustes": {
+  "pausa_por_errores_seguidos": "desactivada",
+  "recuperacion_automatica": false,
+  "temperatura_trabajadoras": 0.4,
+  "max_rondas_correccion": 1,
+  "jueza_tambien_trabaja": false
+ }
+}

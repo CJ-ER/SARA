@@ -17,6 +17,17 @@ La pregunta de la que nació SARA es si se puede **cuantificar el error** que co
 
 **Ninguna respuesta correcta está escrita a mano**: las calcula `preguntas.py` (con una semilla fija, así que el banco es siempre el mismo) y las pruebas de `tests/test_experimento.py` las vuelven a comprobar por otro camino (por ejemplo, el día de la semana con la congruencia de Zeller en lugar de la librería de fechas).
 
+Con la semilla de la primera ejecución (20261208) salen los enunciados clásicos de letras y de problemas con trampa. Con cualquier otra salen otras palabras y las mismas trampas con otros objetos y otros números. Por defecto se usa 20261209: un banco sin ninguna pregunta de la primera ejecución.
+
+## Resultados publicados
+
+| Ejecución | Versión de SARA | Banco | SARA | Mejor IA sola | Votación |
+|---|---|---|---|---|---|
+| [`20261208-0100`](resultados/20261208-0100/informe.md) | 1.1.0 | semilla 20261208 | 58/60 | 59/60 (Gemma 4 31B) | 55/60 |
+| [`20261208-1157`](resultados/20261208-1157/informe.md) | 1.2.0 | semilla 20261209 | 60/60 | 59/60 (Gemma 4 31B) | 57/60 |
+
+Cada carpeta publicada lleva además `verificacion.md`, una comprobación independiente de las cifras. La primera lleva también `relectura-1.2.0.md`: qué habrían dicho las comprobaciones exactas de la versión 1.2.0 sobre sus respuestas.
+
 ## Qué se compara
 
 - **Cada IA sola**: su respuesta independiente. Las de las trabajadoras salen del propio SARA; el modelo que hace de jueza responde una vez más por su cuenta, con la misma instrucción, para tener también su respuesta en solitario.
@@ -29,7 +40,7 @@ La corrección es automática y es la misma para todos: se lee la línea `RESPUE
 Detalles honestos del montaje:
 
 - Para que todos los modelos respondan a todas las preguntas se desactiva la pausa automática de un modelo tras dos errores seguidos (en uso normal está activa). El resto de SARA funciona igual que siempre.
-- El comprobador de cuentas de SARA (que calcula el resultado exacto cuando la petición es solo una cuenta) **no interviene**: las preguntas llevan una instrucción de formato y dejan de ser «solo una cuenta». Todas las respuestas son de los modelos.
+- Desde la versión 1.2.0, las **comprobaciones exactas** de SARA (cuentas, calendario, recuento de letras y comparación de números) actúan como en uso normal: calculan el resultado y se lo enseñan a la jueza. En este banco cubren 50 de las 60 preguntas porque sus categorías son, a propósito, de respuesta calculable; en preguntas de otro tipo actúan mucho menos. Las respuestas «solas» de los modelos no pasan por ellas. El informe separa las preguntas con y sin comprobación. En la primera ejecución (SARA 1.1.0) no actuaron en ninguna pregunta.
 - Las trabajadoras responden con su contexto normal de SARA, que incluye las **lecciones** de sus errores confirmados en preguntas anteriores de la misma ejecución; la respuesta sola del modelo que hace de jueza no las lleva. El informe dice cuántas respuestas llevaban lecciones (lo lee del contexto que SARA guarda con cada respuesta) y, si alguna las llevaba, el gráfico marca con † los modelos que respondieron por su cuenta.
 - El experimento usa su propia base de datos dentro de su carpeta de resultados: no toca `data/` ni las conversaciones o estadísticas de tu SARA, y no lee `.env` (las claves las carga SARA como siempre).
 
@@ -38,6 +49,7 @@ Detalles honestos del montaje:
 ```bash
 python -m experimento.ejecutar                 # 60 preguntas, 3 a la vez, tope de gasto 1,50 USD
 python -m experimento.ejecutar --demo          # modelos simulados: comprueba el montaje sin coste
+python -m experimento.ejecutar --semilla 20261208   # el banco de la primera ejecución
 python -m experimento.analizar experimento/resultados/<carpeta>   # rehace el informe
 ```
 

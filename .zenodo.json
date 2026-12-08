@@ -1,8 +1,8 @@
 {
   "title": "SARA: Sistema de Agentes con Revisión y Aprendizaje",
   "upload_type": "software",
-  "version": "1.1.0",
-  "description": "<p>SARA is an orchestration architecture for large language models. Several models answer the same request independently, review each other anonymously with a shared rubric, and a judge elected every day among them consolidates a single answer. Verified errors are recorded and a model that fails twice in a row goes through a supervised recovery.</p><p>The same pipeline drives a chat, server security audits and an on-device agent that acts on the user's computer with per-step approval (including administrator actions confirmed by the operating system). Pure Python standard library, MIT licensed.</p><p>The repository includes a reproducible experiment (folder <code>experimento/</code>) that compares SARA with each model answering alone and with a simple majority vote.</p>",
+  "version": "1.2.0",
+  "description": "<p>SARA is an orchestration architecture for large language models. Several models answer the same request independently, review each other anonymously with a shared rubric, and a judge elected every day among them consolidates a single answer. Verified errors are recorded and a model that fails twice in a row goes through a supervised recovery. Whatever can be computed exactly (arithmetic, dates, letter counts, number comparisons) is checked deterministically, the judge must yield to it, and the stated confidence is adjusted to what can be measured.</p><p>The same pipeline drives a chat, server security audits and an on-device agent that acts on the user's computer with per-step approval (including administrator actions confirmed by the operating system). Pure Python standard library, MIT licensed.</p><p>The repository includes a reproducible experiment (folder <code>experimento/</code>) that compares SARA with each model answering alone and with a simple majority vote.</p>",
   "creators": [
     {"name": "Espada, Carlos Javier"}
   ],

@@ -1,0 +1,455 @@
+{
+ "carpeta": "20261208-1157",
+ "fecha": "2026-12-08T11:57:16+01:00",
+ "demo": false,
+ "version_sara": "1.2.0",
+ "n_preguntas": 60,
+ "n_banco": 60,
+ "modelos": [
+  "Gemma 4 31B",
+  "Llama 3.3 70B",
+  "Mistral Small 3.2",
+  "Qwen3 235B 2507"
+ ],
+ "ajustes": {
+  "pausa_por_errores_seguidos": "desactivada",
+  "recuperacion_automatica": false,
+  "temperatura_trabajadoras": 0.4,
+  "max_rondas_correccion": 1,
+  "jueza_tambien_trabaja": false
+ },
+ "sistemas": [
+  {
+   "sistema": "SARA (con jueza)",
+   "aciertos": 60,
+   "n": 60,
+   "tasa": 1.0,
+   "ic95": [
+    0.9398281469657729,
+    1.0
+   ],
+   "coste_medio_usd": 0.0037049666666666664,
+   "tiempo_medio_s": 38.10033333333333,
+   "con_formato": 1.0
+  },
+  {
+   "sistema": "Votación de las trabajadoras",
+   "aciertos": 57,
+   "n": 60,
+   "tasa": 0.95,
+   "ic95": [
+    0.8629948343000966,
+    0.9828504979690988
+   ],
+   "coste_medio_usd": null,
+   "tiempo_medio_s": null,
+   "con_formato": null
+  },
+  {
+   "sistema": "Gemma 4 31B",
+   "aciertos": 59,
+   "n": 60,
+   "tasa": 0.9833333333333333,
+   "ic95": [
+    0.9114487018291041,
+    0.9970518402378096
+   ],
+   "coste_medio_usd": 0.00016569633333333335,
+   "tiempo_medio_s": 1.3101833333333335,
+   "con_formato": 1.0
+  },
+  {
+   "sistema": "Qwen3 235B 2507",
+   "aciertos": 57,
+   "n": 60,
+   "tasa": 0.95,
+   "ic95": [
+    0.8629948343000966,
+    0.9828504979690988
+   ],
+   "coste_medio_usd": 0.00017143816666666665,
+   "tiempo_medio_s": 6.111599999999999,
+   "con_formato": 1.0
+  },
+  {
+   "sistema": "Mistral Small 3.2",
+   "aciertos": 48,
+   "n": 60,
+   "tasa": 0.8,
+   "ic95": [
+    0.6821819409122731,
+    0.8817149472671906
+   ],
+   "coste_medio_usd": 0.000165275,
+   "tiempo_medio_s": 6.521216666666667,
+   "con_formato": 1.0
+  },
+  {
+   "sistema": "Llama 3.3 70B",
+   "aciertos": 44,
+   "n": 60,
+   "tasa": 0.7333333333333333,
+   "ic95": [
+    0.6099128680007747,
+    0.8286736005832526
+   ],
+   "coste_medio_usd": 0.0006853113333333333,
+   "tiempo_medio_s": 0.9124333333333333,
+   "con_formato": 1.0
+  },
+  {
+   "sistema": "Alguna trabajadora acertó",
+   "aciertos": 60,
+   "n": 60,
+   "tasa": 1.0,
+   "ic95": [
+    0.9398281469657729,
+    1.0
+   ],
+   "coste_medio_usd": null,
+   "tiempo_medio_s": null,
+   "con_formato": null
+  }
+ ],
+ "mejor_individual": "Gemma 4 31B",
+ "comparaciones": [
+  {
+   "a": "SARA (con jueza)",
+   "b": "Gemma 4 31B",
+   "solo_a": 1,
+   "solo_b": 0,
+   "p_mcnemar": 1.0
+  },
+  {
+   "a": "SARA (con jueza)",
+   "b": "Votación de las trabajadoras",
+   "solo_a": 3,
+   "solo_b": 0,
+   "p_mcnemar": 0.25
+  }
+ ],
+ "por_categoria": {
+  "aritmetica": {
+   "Gemma 4 31B": {
+    "aciertos": 9,
+    "n": 10
+   },
+   "Llama 3.3 70B": {
+    "aciertos": 3,
+    "n": 10
+   },
+   "Mistral Small 3.2": {
+    "aciertos": 10,
+    "n": 10
+   },
+   "Qwen3 235B 2507": {
+    "aciertos": 8,
+    "n": 10
+   },
+   "Votación de las trabajadoras": {
+    "aciertos": 10,
+    "n": 10
+   },
+   "SARA (con jueza)": {
+    "aciertos": 10,
+    "n": 10
+   },
+   "Alguna trabajadora acertó": {
+    "aciertos": 10,
+    "n": 10
+   }
+  },
+  "letras": {
+   "Gemma 4 31B": {
+    "aciertos": 10,
+    "n": 10
+   },
+   "Llama 3.3 70B": {
+    "aciertos": 8,
+    "n": 10
+   },
+   "Mistral Small 3.2": {
+    "aciertos": 6,
+    "n": 10
+   },
+   "Qwen3 235B 2507": {
+    "aciertos": 10,
+    "n": 10
+   },
+   "Votación de las trabajadoras": {
+    "aciertos": 10,
+    "n": 10
+   },
+   "SARA (con jueza)": {
+    "aciertos": 10,
+    "n": 10
+   },
+   "Alguna trabajadora acertó": {
+    "aciertos": 10,
+    "n": 10
+   }
+  },
+  "dia_semana": {
+   "Gemma 4 31B": {
+    "aciertos": 10,
+    "n": 10
+   },
+   "Llama 3.3 70B": {
+    "aciertos": 6,
+    "n": 10
+   },
+   "Mistral Small 3.2": {
+    "aciertos": 5,
+    "n": 10
+   },
+   "Qwen3 235B 2507": {
+    "aciertos": 9,
+    "n": 10
+   },
+   "Votación de las trabajadoras": {
+    "aciertos": 8,
+    "n": 10
+   },
+   "SARA (con jueza)": {
+    "aciertos": 10,
+    "n": 10
+   },
+   "Alguna trabajadora acertó": {
+    "aciertos": 10,
+    "n": 10
+   }
+  },
+  "dias_entre": {
+   "Gemma 4 31B": {
+    "aciertos": 10,
+    "n": 10
+   },
+   "Llama 3.3 70B": {
+    "aciertos": 8,
+    "n": 10
+   },
+   "Mistral Small 3.2": {
+    "aciertos": 7,
+    "n": 10
+   },
+   "Qwen3 235B 2507": {
+    "aciertos": 10,
+    "n": 10
+   },
+   "Votación de las trabajadoras": {
+    "aciertos": 9,
+    "n": 10
+   },
+   "SARA (con jueza)": {
+    "aciertos": 10,
+    "n": 10
+   },
+   "Alguna trabajadora acertó": {
+    "aciertos": 10,
+    "n": 10
+   }
+  },
+  "decimales": {
+   "Gemma 4 31B": {
+    "aciertos": 10,
+    "n": 10
+   },
+   "Llama 3.3 70B": {
+    "aciertos": 9,
+    "n": 10
+   },
+   "Mistral Small 3.2": {
+    "aciertos": 10,
+    "n": 10
+   },
+   "Qwen3 235B 2507": {
+    "aciertos": 10,
+    "n": 10
+   },
+   "Votación de las trabajadoras": {
+    "aciertos": 10,
+    "n": 10
+   },
+   "SARA (con jueza)": {
+    "aciertos": 10,
+    "n": 10
+   },
+   "Alguna trabajadora acertó": {
+    "aciertos": 10,
+    "n": 10
+   }
+  },
+  "razonamiento": {
+   "Gemma 4 31B": {
+    "aciertos": 10,
+    "n": 10
+   },
+   "Llama 3.3 70B": {
+    "aciertos": 10,
+    "n": 10
+   },
+   "Mistral Small 3.2": {
+    "aciertos": 10,
+    "n": 10
+   },
+   "Qwen3 235B 2507": {
+    "aciertos": 10,
+    "n": 10
+   },
+   "Votación de las trabajadoras": {
+    "aciertos": 10,
+    "n": 10
+   },
+   "SARA (con jueza)": {
+    "aciertos": 10,
+    "n": 10
+   },
+   "Alguna trabajadora acertó": {
+    "aciertos": 10,
+    "n": 10
+   }
+  }
+ },
+ "confianza_media": {
+  "acierto": 1.0,
+  "fallo": null
+ },
+ "juezas": {
+  "Qwen3 235B 2507": 60
+ },
+ "tareas_sin_respuesta_de_sara": 0,
+ "respuestas_vacias": {},
+ "gasto": {
+  "coste_usd": 0.236812,
+  "llamadas": 488,
+  "coste_eleccion_usd": 0.004231,
+  "tokens_entrada": 635723,
+  "tokens_salida": 179791,
+  "jueza_elegida": "or-qwen3-235b-2507"
+ },
+ "lecciones": {
+  "por_modelo": {
+   "Llama 3.3 70B": {
+    "respuestas": 60,
+    "con_lecciones": 59
+   },
+   "Gemma 4 31B": {
+    "respuestas": 60,
+    "con_lecciones": 51
+   },
+   "Mistral Small 3.2": {
+    "respuestas": 60,
+    "con_lecciones": 48
+   }
+  },
+  "respuestas": 180,
+  "con_lecciones": 158,
+  "creadas": {
+   "Gemma 4 31B": 4,
+   "Llama 3.3 70B": 18,
+   "Mistral Small 3.2": 14
+  }
+ },
+ "modelos_solos": [
+  "Qwen3 235B 2507"
+ ],
+ "fallos_sara": [],
+ "brier": {
+  "sara": 0.0,
+  "jueza": 0.0
+ },
+ "comprobaciones": {
+  "preguntas": 50,
+  "por_categoria": {
+   "aritmetica": {
+    "con": 10,
+    "n": 10
+   },
+   "letras": {
+    "con": 10,
+    "n": 10
+   },
+   "dia_semana": {
+    "con": 10,
+    "n": 10
+   },
+   "dias_entre": {
+    "con": 10,
+    "n": 10
+   },
+   "decimales": {
+    "con": 10,
+    "n": 10
+   },
+   "razonamiento": {
+    "con": 0,
+    "n": 10
+   }
+  },
+  "con": {
+   "Gemma 4 31B": {
+    "aciertos": 49,
+    "n": 50
+   },
+   "Llama 3.3 70B": {
+    "aciertos": 34,
+    "n": 50
+   },
+   "Mistral Small 3.2": {
+    "aciertos": 38,
+    "n": 50
+   },
+   "Qwen3 235B 2507": {
+    "aciertos": 47,
+    "n": 50
+   },
+   "Votación de las trabajadoras": {
+    "aciertos": 47,
+    "n": 50
+   },
+   "SARA (con jueza)": {
+    "aciertos": 50,
+    "n": 50
+   },
+   "Alguna trabajadora acertó": {
+    "aciertos": 50,
+    "n": 50
+   }
+  },
+  "sin": {
+   "Gemma 4 31B": {
+    "aciertos": 10,
+    "n": 10
+   },
+   "Llama 3.3 70B": {
+    "aciertos": 10,
+    "n": 10
+   },
+   "Mistral Small 3.2": {
+    "aciertos": 10,
+    "n": 10
+   },
+   "Qwen3 235B 2507": {
+    "aciertos": 10,
+    "n": 10
+   },
+   "Votación de las trabajadoras": {
+    "aciertos": 10,
+    "n": 10
+   },
+   "SARA (con jueza)": {
+    "aciertos": 10,
+    "n": 10
+   },
+   "Alguna trabajadora acertó": {
+    "aciertos": 10,
+    "n": 10
+   }
+  },
+  "revisiones_conclusion": {
+   "preguntas": 0,
+   "corregidas": 0,
+   "persisten": 0
+  }
+ }
+}

@@ -87,6 +87,28 @@ def respuesta_llm(cuerpo: dict) -> str:
     return "Respuesta normal de un modelo de lenguaje.\n\nConfianza: media"
 
 
+def respuesta_cuenta(cuerpo: dict, terca: bool = False) -> str:
+    """Como respuesta_llm, pero ante «¿Cuánto es 17 × 24?»: una trabajadora se equivoca (418) y la
+    jueza le da la razón. Al ver que su conclusión no cuadra con la comprobación exacta, la corrige
+    (salvo la jueza «terca», que insiste)."""
+    mensajes = cuerpo["messages"]
+    sistema = mensajes[0]["content"] if mensajes[0]["role"] == "system" else ""
+    usuario = mensajes[-1]["content"]
+    if sistema.startswith("Eres la jueza de SARA durante"):
+        datos = json.loads(re.search(r"```json\n(.*)\n```", respuesta_llm(cuerpo), re.S).group(1))
+        if "comprobacion_conclusion" in usuario and not terca:
+            datos["conclusion"] = "Revisado: 17 × 24 = 408.\n\nRESPUESTA: 408"
+        else:
+            datos["conclusion"] = "Me quedo con la propuesta que da 418.\n\nRESPUESTA: 418"
+        datos["confianza"] = 0.9
+        return "```json\n" + json.dumps(datos, ensure_ascii=False) + "\n```"
+    if sistema.startswith(("Eres evaluadora", "Participas en la elección")):
+        return respuesta_llm(cuerpo)
+    if cuerpo["model"].endswith("-0"):
+        return "17 × 24 = 418.\n\nRESPUESTA: 418"
+    return "17 × 20 = 340 y 17 × 4 = 68, así que 408.\n\nRESPUESTA: 408"
+
+
 class ApiFalsa:
     """Servidor HTTP local que imita a OpenAI, Anthropic y Gemini para probar los adaptadores."""
 
@@ -131,6 +153,11 @@ class ApiFalsa:
                     return self._resp(200, {"id": "c", "model": cuerpo["model"],
                                             "choices": [{"message": {"content": "Hola"}, "finish_reason": "stop"}],
                                             "usage": {"prompt_tokens": 10, "completion_tokens": 2, "cost": 0.00042}})
+                if modo in ("cuenta", "cuenta_terca"):
+                    texto = respuesta_cuenta(cuerpo, terca=modo == "cuenta_terca")
+                    return self._resp(200, {"id": "c", "model": cuerpo["model"],
+                                            "choices": [{"message": {"content": texto}, "finish_reason": "stop"}],
+                                            "usage": {"prompt_tokens": 100, "completion_tokens": 50}})
                 if modo == "llm":
                     return self._resp(200, {"id": "c", "model": cuerpo["model"],
                                             "choices": [{"message": {"content": respuesta_llm(cuerpo)}, "finish_reason": "stop"}],

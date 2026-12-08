@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from datetime import date
+from fractions import Fraction
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -65,8 +66,45 @@ class TestBanco(unittest.TestCase):
         razonamiento = [q["esperado"] for q in self.banco if q["categoria"] == "razonamiento"]
         self.assertEqual(razonamiento, ["0,15", "0,2", "5", "7", "47", "29", "48", "20", "240", "80"])
 
+    def test_el_banco_del_primer_experimento_no_cambia(self):
+        guardado = Path(__file__).resolve().parent.parent / "experimento" / "resultados" / "20261208-0100" / "preguntas.json"
+        if guardado.exists():
+            self.assertEqual(P.banco(10, P.SEMILLA_CLASICA), json.loads(guardado.read_text(encoding="utf-8")))
+
+    def test_banco_nuevo_sin_preguntas_repetidas(self):
+        nuevo = P.banco(10, 20261209)
+        clasicas = {q["pregunta"] for q in self.banco}
+        self.assertFalse([q["pregunta"] for q in nuevo if q["pregunta"] in clasicas])
+        self.assertEqual(len({q["pregunta"] for q in nuevo}), 60)
+        for q in nuevo:
+            texto, esp = q["pregunta"], P.a_fraccion(q["esperado"], Fraction(0))
+            if q["categoria"] == "letras":
+                letra, palabra = re.search(r"letra «(.)» en la palabra «(\w+)»", texto).groups()
+                self.assertEqual(esp, sum(1 for c in palabra if c == letra))
+            elif q["categoria"] == "razonamiento":
+                nums = [Fraction(x.replace(",", ".")) for x in re.findall(r"\d+(?:,\d+)?", texto)]
+                if "más que" in texto:                       # x + (x + d) = total, buscando x céntimo a céntimo
+                    total, dif = nums
+                    self.assertEqual([Fraction(c, 100) for c in range(0, 1000) if Fraction(c, 100) * 2 + dif == total], [esp])
+                elif "tardan" in texto:                     # cada una hace una pieza en k minutos
+                    k, _, _, m, _ = nums
+                    self.assertEqual(esp, k * (m / m) * (m / m))
+                elif "duplica" in texto:                    # hacia atrás: cada paso divide entre dos
+                    total, superficie, pasos = nums[0], Fraction(1), 0
+                    objetivo = Fraction(1, 4) if "cuarta" in texto else Fraction(1, 2)
+                    while superficie > objetivo:
+                        superficie, pasos = superficie / 2, pasos + 1
+                    self.assertEqual(esp, total - pasos)
+                elif "km/h" in texto:                       # tiempo total para una distancia cualquiera
+                    v1, v2 = nums
+                    d = v1 * v2
+                    self.assertEqual(esp, 2 * d / (d / v1 + d / v2))
+                else:                                       # dos pasos de porcentaje
+                    precio, sube, baja = nums
+                    self.assertEqual(esp, precio + precio * sube / 100 - (precio + precio * sube / 100) * baja / 100)
+
     def test_letras_sin_ambiguedad_de_tildes(self):
-        for palabra, letra in P.PALABRAS:
+        for palabra, letra in P.PALABRAS + P.PALABRAS_NUEVAS:
             self.assertNotIn(letra.translate(str.maketrans("aeiou", "áéíóú")), palabra if letra in "aeiou" else "")
 
 
@@ -167,6 +205,47 @@ class TestAnalisis(unittest.TestCase):
         self.assertNotIn("†", svg)                    # sin base de datos no hay lecciones que declarar
         self.assertIn("SARA (con jueza)", (carpeta / "informe.md").read_text(encoding="utf-8"))
         self.assertEqual(res["modelos_solos"], ["Jueza J"])
+        self.assertIsNone(res["comprobaciones"])          # ejecuciones anteriores a SARA 1.2: nota de siempre
+        self.assertIn("no interviene", (carpeta / "informe.md").read_text(encoding="utf-8"))
+
+    def test_comprobaciones_revision_y_calibracion(self):
+        carpeta = Path(tempfile.mkdtemp(prefix="sara-exp-"))
+        self.addCleanup(shutil.rmtree, carpeta, ignore_errors=True)
+        banco = P.banco(por_categoria=2)
+        (carpeta / "preguntas.json").write_text(json.dumps(banco), encoding="utf-8")
+        (carpeta / "meta.json").write_text(json.dumps({"modelos": {"a": "Modelo A", "j": "Jueza J"}}), encoding="utf-8")
+        with (carpeta / "respuestas.jsonl").open("w", encoding="utf-8") as f:
+            for i, q in enumerate(banco):
+                calculable = q["categoria"] != "razonamiento"
+                ok = i != 11                                     # falla la última (razonamiento)
+                f.write(json.dumps({
+                    "id": q["id"], "categoria": q["categoria"], "esperado": q["esperado"], "estado": "completada",
+                    "jueza_id": "j", "confianza": 0.95 if calculable else 0.6, "confianza_jueza": 0.9,
+                    "comprobacion": ["calculo_determinista"] if calculable else [],
+                    "revision_conclusion": ({"antes": {"veredicto": "incorrecta"}, "despues": {"veredicto": "correcta"}}
+                                            if i == 0 else None),
+                    "sara": {"acierto": ok, "formato": True},
+                    "modelos": {"a": {"fuente": "trabajadora", "valor": "1", "acierto": i % 2 == 0, "formato": True, "texto": "x"},
+                                "j": {"fuente": "sola", "valor": "1", "acierto": False, "formato": True, "texto": "x"}},
+                }) + "\n")
+        res = A.analizar(carpeta)
+        c = res["comprobaciones"]
+        self.assertEqual(c["preguntas"], 10)
+        self.assertEqual(c["por_categoria"]["razonamiento"], {"con": 0, "n": 2})
+        self.assertEqual(c["con"][A.SARA], {"aciertos": 10, "n": 10})
+        self.assertEqual(c["sin"][A.SARA], {"aciertos": 1, "n": 2})
+        self.assertEqual(c["revisiones_conclusion"], {"preguntas": 1, "corregidas": 1, "persisten": 0})
+        self.assertAlmostEqual(res["brier"]["sara"], (10 * 0.05 ** 2 + 0.4 ** 2 + 0.6 ** 2) / 12)
+        self.assertAlmostEqual(res["brier"]["jueza"], (11 * 0.1 ** 2 + 0.9 ** 2) / 12)
+        texto = (carpeta / "informe.md").read_text(encoding="utf-8")
+        self.assertIn("## Comprobaciones exactas", texto)
+        self.assertIn("la corrigió en 1", texto)
+        self.assertIn("actuaron en 10 de 12 preguntas", texto)
+        self.assertIn("antes del ajuste de SARA", texto)
+        self.assertIn("En «Problemas con trampa» no actúan", texto)
+        self.assertNotIn("no interviene", texto)
+        self.assertIn("lo hizo en 10 de 12 preguntas", (carpeta / "grafico.svg").read_text(encoding="utf-8"))
+        self.assertIn("it did so in 10 of 12 questions", (carpeta / "grafico-en.svg").read_text(encoding="utf-8"))
 
     def test_lecciones_y_marca_en_el_grafico(self):
         carpeta = Path(tempfile.mkdtemp(prefix="sara-exp-"))

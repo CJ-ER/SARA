@@ -2,6 +2,24 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Las versiones siguen [SemVer](https://semver.org/lang/es/).
 
+## [1.2.0] — 2026-12-08
+
+### Añadido
+
+- **Más comprobaciones exactas.** Además de una cuenta suelta, SARA calcula por su cuenta el resultado de una cuenta dentro de una petición más larga («Calcula … y explica los pasos»), el día de la semana de una fecha, los días entre dos fechas, cuántas veces aparece una letra en una palabra y cuál de dos números es mayor. Se lo enseña a la jueza como evidencia. Solo actúa si la petición es inequívoca: con redondeos, otros números, fechas relativas, calendario juliano o tildes que cambian la letra, no comprueba nada. Y solo da un veredicto si la respuesta también es inequívoca.
+- **La jueza no puede contradecir una comprobación exacta sin que SARA lo note.** Si su conclusión no coincide, SARA le pide que la revise una vez con la comprobación delante. Si insiste, SARA lo avisa y baja la confianza al 30 %.
+- **Confianza ajustada con lo que se puede medir.** Sube al 95 % si una comprobación exacta confirma la conclusión. Sin comprobación, no puede pasar del acuerdo entre las respuestas independientes: 77 % si solo coinciden dos de tres. El panel «Cómo se ha decidido» muestra el ajuste y su motivo.
+- Experimento: banco nuevo (semilla 20261209) sin ninguna pregunta del anterior, con palabras y problemas con trampa nuevos. El informe separa las preguntas con y sin comprobación exacta, cuenta las veces que la jueza revisó su conclusión y mide la calibración de la confianza (puntuación de Brier).
+
+### Cambiado
+
+- Si una respuesta tiene línea «RESPUESTA:», se juzga por esa línea y no por cualquier número del razonamiento.
+- Un error que detecta una comprobación se registra con su nombre (día de la semana incorrecto, recuento de letras incorrecto…), no siempre como «resultado numérico incorrecto».
+
+### Corregido
+
+- El comprobador de cuentas reconoce el signo menos tipográfico (−) y no confunde una fecha (12/10/1492) con una división ni un número con separador de miles (1.234) con un decimal.
+
 ## [1.1.0] — 2026-12-08
 
 ### Añadido
@@ -35,5 +53,6 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). L
 
 Primera versión: respuestas independientes, evaluación cruzada anónima, jueza elegida cada día, aprendizaje a partir de errores confirmados, auditoría encadenada con huellas, auditoría de seguridad de servidores por SSH, interfaz web, API, línea de órdenes y modo demostración.
 
-[1.1.0]: https://github.com/CJ-ER/SARA/compare/78b30d8...cloud
+[1.2.0]: https://github.com/CJ-ER/SARA/compare/v1.1.0...v1.2.0
+[1.1.0]: https://github.com/CJ-ER/SARA/compare/78b30d8...v1.1.0
 [1.0.0]: https://github.com/CJ-ER/SARA/commit/78b30d8

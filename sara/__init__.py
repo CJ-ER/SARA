@@ -7,4 +7,4 @@ Los errores verificados se registran y alimentan un proceso de recuperación.
 El paquete solo usa la biblioteca estándar de Python (3.10 o superior).
 """
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"

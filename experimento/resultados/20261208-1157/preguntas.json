@@ -1,0 +1,482 @@
+[
+ {
+  "id": "aritmetica-01",
+  "categoria": "aritmetica",
+  "tipo": "numero",
+  "pregunta": "Calcula 417 × 909 − 7136 + 528.",
+  "peticion": "Calcula 417 × 909 − 7136 + 528.\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el resultado>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "372445"
+ },
+ {
+  "id": "aritmetica-02",
+  "categoria": "aritmetica",
+  "tipo": "numero",
+  "pregunta": "Calcula 678 × 882 − 5513 + 753.",
+  "peticion": "Calcula 678 × 882 − 5513 + 753.\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el resultado>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "593236"
+ },
+ {
+  "id": "aritmetica-03",
+  "categoria": "aritmetica",
+  "tipo": "numero",
+  "pregunta": "Calcula 771 × 751 − 6426 + 800.",
+  "peticion": "Calcula 771 × 751 − 6426 + 800.\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el resultado>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "573395"
+ },
+ {
+  "id": "aritmetica-04",
+  "categoria": "aritmetica",
+  "tipo": "numero",
+  "pregunta": "Calcula 937 × 148 − 4936 + 964.",
+  "peticion": "Calcula 937 × 148 − 4936 + 964.\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el resultado>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "134704"
+ },
+ {
+  "id": "aritmetica-05",
+  "categoria": "aritmetica",
+  "tipo": "numero",
+  "pregunta": "Calcula 884 × 320 − 4142 + 335.",
+  "peticion": "Calcula 884 × 320 − 4142 + 335.\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el resultado>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "279073"
+ },
+ {
+  "id": "aritmetica-06",
+  "categoria": "aritmetica",
+  "tipo": "numero",
+  "pregunta": "Calcula 376 × 284 − 5313 + 286.",
+  "peticion": "Calcula 376 × 284 − 5313 + 286.\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el resultado>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "101757"
+ },
+ {
+  "id": "aritmetica-07",
+  "categoria": "aritmetica",
+  "tipo": "numero",
+  "pregunta": "Calcula 875 × 984 − 8034 + 823.",
+  "peticion": "Calcula 875 × 984 − 8034 + 823.\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el resultado>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "853789"
+ },
+ {
+  "id": "aritmetica-08",
+  "categoria": "aritmetica",
+  "tipo": "numero",
+  "pregunta": "Calcula 766 × 168 − 5511 + 776.",
+  "peticion": "Calcula 766 × 168 − 5511 + 776.\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el resultado>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "123953"
+ },
+ {
+  "id": "aritmetica-09",
+  "categoria": "aritmetica",
+  "tipo": "numero",
+  "pregunta": "Calcula 701 × 527 − 8157 + 947.",
+  "peticion": "Calcula 701 × 527 − 8157 + 947.\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el resultado>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "362217"
+ },
+ {
+  "id": "aritmetica-10",
+  "categoria": "aritmetica",
+  "tipo": "numero",
+  "pregunta": "Calcula 379 × 544 − 5424 + 344.",
+  "peticion": "Calcula 379 × 544 − 5424 + 344.\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el resultado>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "201096"
+ },
+ {
+  "id": "letras-01",
+  "categoria": "letras",
+  "tipo": "numero",
+  "pregunta": "¿Cuántas veces aparece la letra «e» en la palabra «descongestionante»?",
+  "peticion": "¿Cuántas veces aparece la letra «e» en la palabra «descongestionante»?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el número>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "3"
+ },
+ {
+  "id": "letras-02",
+  "categoria": "letras",
+  "tipo": "numero",
+  "pregunta": "¿Cuántas veces aparece la letra «a» en la palabra «caracterización»?",
+  "peticion": "¿Cuántas veces aparece la letra «a» en la palabra «caracterización»?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el número>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "3"
+ },
+ {
+  "id": "letras-03",
+  "categoria": "letras",
+  "tipo": "numero",
+  "pregunta": "¿Cuántas veces aparece la letra «t» en la palabra «transatlántico»?",
+  "peticion": "¿Cuántas veces aparece la letra «t» en la palabra «transatlántico»?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el número>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "3"
+ },
+ {
+  "id": "letras-04",
+  "categoria": "letras",
+  "tipo": "numero",
+  "pregunta": "¿Cuántas veces aparece la letra «r» en la palabra «parangaricutirimícuaro»?",
+  "peticion": "¿Cuántas veces aparece la letra «r» en la palabra «parangaricutirimícuaro»?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el número>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "4"
+ },
+ {
+  "id": "letras-05",
+  "categoria": "letras",
+  "tipo": "numero",
+  "pregunta": "¿Cuántas veces aparece la letra «r» en la palabra «desarrollador»?",
+  "peticion": "¿Cuántas veces aparece la letra «r» en la palabra «desarrollador»?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el número>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "3"
+ },
+ {
+  "id": "letras-06",
+  "categoria": "letras",
+  "tipo": "numero",
+  "pregunta": "¿Cuántas veces aparece la letra «o» en la palabra «ornitorrinco»?",
+  "peticion": "¿Cuántas veces aparece la letra «o» en la palabra «ornitorrinco»?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el número>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "3"
+ },
+ {
+  "id": "letras-07",
+  "categoria": "letras",
+  "tipo": "numero",
+  "pregunta": "¿Cuántas veces aparece la letra «e» en la palabra «perpendicularmente»?",
+  "peticion": "¿Cuántas veces aparece la letra «e» en la palabra «perpendicularmente»?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el número>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "4"
+ },
+ {
+  "id": "letras-08",
+  "categoria": "letras",
+  "tipo": "numero",
+  "pregunta": "¿Cuántas veces aparece la letra «n» en la palabra «internacionalización»?",
+  "peticion": "¿Cuántas veces aparece la letra «n» en la palabra «internacionalización»?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el número>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "4"
+ },
+ {
+  "id": "letras-09",
+  "categoria": "letras",
+  "tipo": "numero",
+  "pregunta": "¿Cuántas veces aparece la letra «e» en la palabra «entretenimiento»?",
+  "peticion": "¿Cuántas veces aparece la letra «e» en la palabra «entretenimiento»?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el número>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "4"
+ },
+ {
+  "id": "letras-10",
+  "categoria": "letras",
+  "tipo": "numero",
+  "pregunta": "¿Cuántas veces aparece la letra «i» en la palabra «antiinflamatorio»?",
+  "peticion": "¿Cuántas veces aparece la letra «i» en la palabra «antiinflamatorio»?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el número>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "3"
+ },
+ {
+  "id": "dia_semana-01",
+  "categoria": "dia_semana",
+  "tipo": "dia_semana",
+  "pregunta": "¿Qué día de la semana fue (o será) el 16 de junio de 1951?",
+  "peticion": "¿Qué día de la semana fue (o será) el 16 de junio de 1951?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el día de la semana>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "sábado"
+ },
+ {
+  "id": "dia_semana-02",
+  "categoria": "dia_semana",
+  "tipo": "dia_semana",
+  "pregunta": "¿Qué día de la semana fue (o será) el 27 de noviembre de 2090?",
+  "peticion": "¿Qué día de la semana fue (o será) el 27 de noviembre de 2090?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el día de la semana>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "lunes"
+ },
+ {
+  "id": "dia_semana-03",
+  "categoria": "dia_semana",
+  "tipo": "dia_semana",
+  "pregunta": "¿Qué día de la semana fue (o será) el 7 de mayo de 2024?",
+  "peticion": "¿Qué día de la semana fue (o será) el 7 de mayo de 2024?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el día de la semana>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "martes"
+ },
+ {
+  "id": "dia_semana-04",
+  "categoria": "dia_semana",
+  "tipo": "dia_semana",
+  "pregunta": "¿Qué día de la semana fue (o será) el 16 de febrero de 1854?",
+  "peticion": "¿Qué día de la semana fue (o será) el 16 de febrero de 1854?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el día de la semana>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "jueves"
+ },
+ {
+  "id": "dia_semana-05",
+  "categoria": "dia_semana",
+  "tipo": "dia_semana",
+  "pregunta": "¿Qué día de la semana fue (o será) el 7 de noviembre de 1959?",
+  "peticion": "¿Qué día de la semana fue (o será) el 7 de noviembre de 1959?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el día de la semana>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "sábado"
+ },
+ {
+  "id": "dia_semana-06",
+  "categoria": "dia_semana",
+  "tipo": "dia_semana",
+  "pregunta": "¿Qué día de la semana fue (o será) el 27 de octubre de 2070?",
+  "peticion": "¿Qué día de la semana fue (o será) el 27 de octubre de 2070?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el día de la semana>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "lunes"
+ },
+ {
+  "id": "dia_semana-07",
+  "categoria": "dia_semana",
+  "tipo": "dia_semana",
+  "pregunta": "¿Qué día de la semana fue (o será) el 11 de octubre de 2006?",
+  "peticion": "¿Qué día de la semana fue (o será) el 11 de octubre de 2006?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el día de la semana>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "miércoles"
+ },
+ {
+  "id": "dia_semana-08",
+  "categoria": "dia_semana",
+  "tipo": "dia_semana",
+  "pregunta": "¿Qué día de la semana fue (o será) el 9 de septiembre de 2002?",
+  "peticion": "¿Qué día de la semana fue (o será) el 9 de septiembre de 2002?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el día de la semana>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "lunes"
+ },
+ {
+  "id": "dia_semana-09",
+  "categoria": "dia_semana",
+  "tipo": "dia_semana",
+  "pregunta": "¿Qué día de la semana fue (o será) el 20 de agosto de 2011?",
+  "peticion": "¿Qué día de la semana fue (o será) el 20 de agosto de 2011?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el día de la semana>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "sábado"
+ },
+ {
+  "id": "dia_semana-10",
+  "categoria": "dia_semana",
+  "tipo": "dia_semana",
+  "pregunta": "¿Qué día de la semana fue (o será) el 28 de enero de 1840?",
+  "peticion": "¿Qué día de la semana fue (o será) el 28 de enero de 1840?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el día de la semana>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "martes"
+ },
+ {
+  "id": "dias_entre-01",
+  "categoria": "dias_entre",
+  "tipo": "numero",
+  "pregunta": "Si hoy es 26 de julio de 2023, ¿cuántos días faltan para el 6 de diciembre de 2024?",
+  "peticion": "Si hoy es 26 de julio de 2023, ¿cuántos días faltan para el 6 de diciembre de 2024?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el número de días>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "499"
+ },
+ {
+  "id": "dias_entre-02",
+  "categoria": "dias_entre",
+  "tipo": "numero",
+  "pregunta": "Si hoy es 8 de marzo de 2024, ¿cuántos días faltan para el 27 de octubre de 2024?",
+  "peticion": "Si hoy es 8 de marzo de 2024, ¿cuántos días faltan para el 27 de octubre de 2024?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el número de días>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "233"
+ },
+ {
+  "id": "dias_entre-03",
+  "categoria": "dias_entre",
+  "tipo": "numero",
+  "pregunta": "Si hoy es 22 de septiembre de 2024, ¿cuántos días faltan para el 19 de noviembre de 2024?",
+  "peticion": "Si hoy es 22 de septiembre de 2024, ¿cuántos días faltan para el 19 de noviembre de 2024?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el número de días>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "58"
+ },
+ {
+  "id": "dias_entre-04",
+  "categoria": "dias_entre",
+  "tipo": "numero",
+  "pregunta": "Si hoy es 30 de abril de 2023, ¿cuántos días faltan para el 30 de marzo de 2024?",
+  "peticion": "Si hoy es 30 de abril de 2023, ¿cuántos días faltan para el 30 de marzo de 2024?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el número de días>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "335"
+ },
+ {
+  "id": "dias_entre-05",
+  "categoria": "dias_entre",
+  "tipo": "numero",
+  "pregunta": "Si hoy es 21 de diciembre de 2023, ¿cuántos días faltan para el 11 de marzo de 2025?",
+  "peticion": "Si hoy es 21 de diciembre de 2023, ¿cuántos días faltan para el 11 de marzo de 2025?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el número de días>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "446"
+ },
+ {
+  "id": "dias_entre-06",
+  "categoria": "dias_entre",
+  "tipo": "numero",
+  "pregunta": "Si hoy es 17 de enero de 2023, ¿cuántos días faltan para el 10 de noviembre de 2023?",
+  "peticion": "Si hoy es 17 de enero de 2023, ¿cuántos días faltan para el 10 de noviembre de 2023?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el número de días>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "297"
+ },
+ {
+  "id": "dias_entre-07",
+  "categoria": "dias_entre",
+  "tipo": "numero",
+  "pregunta": "Si hoy es 6 de agosto de 2023, ¿cuántos días faltan para el 11 de julio de 2024?",
+  "peticion": "Si hoy es 6 de agosto de 2023, ¿cuántos días faltan para el 11 de julio de 2024?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el número de días>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "340"
+ },
+ {
+  "id": "dias_entre-08",
+  "categoria": "dias_entre",
+  "tipo": "numero",
+  "pregunta": "Si hoy es 28 de diciembre de 2026, ¿cuántos días faltan para el 13 de mayo de 2027?",
+  "peticion": "Si hoy es 28 de diciembre de 2026, ¿cuántos días faltan para el 13 de mayo de 2027?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el número de días>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "136"
+ },
+ {
+  "id": "dias_entre-09",
+  "categoria": "dias_entre",
+  "tipo": "numero",
+  "pregunta": "Si hoy es 14 de enero de 2026, ¿cuántos días faltan para el 16 de agosto de 2026?",
+  "peticion": "Si hoy es 14 de enero de 2026, ¿cuántos días faltan para el 16 de agosto de 2026?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el número de días>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "214"
+ },
+ {
+  "id": "dias_entre-10",
+  "categoria": "dias_entre",
+  "tipo": "numero",
+  "pregunta": "Si hoy es 5 de noviembre de 2025, ¿cuántos días faltan para el 22 de marzo de 2026?",
+  "peticion": "Si hoy es 5 de noviembre de 2025, ¿cuántos días faltan para el 22 de marzo de 2026?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el número de días>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "137"
+ },
+ {
+  "id": "decimales-01",
+  "categoria": "decimales",
+  "tipo": "numero",
+  "pregunta": "¿Qué número es mayor: 12,5 o 12,22?",
+  "peticion": "¿Qué número es mayor: 12,5 o 12,22?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el número mayor>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "12,5"
+ },
+ {
+  "id": "decimales-02",
+  "categoria": "decimales",
+  "tipo": "numero",
+  "pregunta": "Calcula 13,8 − 13,28.",
+  "peticion": "Calcula 13,8 − 13,28.\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el resultado>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "0,52"
+ },
+ {
+  "id": "decimales-03",
+  "categoria": "decimales",
+  "tipo": "numero",
+  "pregunta": "¿Qué número es mayor: 6,9 o 6,81?",
+  "peticion": "¿Qué número es mayor: 6,9 o 6,81?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el número mayor>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "6,9"
+ },
+ {
+  "id": "decimales-04",
+  "categoria": "decimales",
+  "tipo": "numero",
+  "pregunta": "Calcula 4,6 − 4,37.",
+  "peticion": "Calcula 4,6 − 4,37.\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el resultado>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "0,23"
+ },
+ {
+  "id": "decimales-05",
+  "categoria": "decimales",
+  "tipo": "numero",
+  "pregunta": "¿Qué número es mayor: 13,33 o 13,9?",
+  "peticion": "¿Qué número es mayor: 13,33 o 13,9?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el número mayor>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "13,9"
+ },
+ {
+  "id": "decimales-06",
+  "categoria": "decimales",
+  "tipo": "numero",
+  "pregunta": "Calcula 5,9 − 5,61.",
+  "peticion": "Calcula 5,9 − 5,61.\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el resultado>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "0,29"
+ },
+ {
+  "id": "decimales-07",
+  "categoria": "decimales",
+  "tipo": "numero",
+  "pregunta": "¿Qué número es mayor: 12,82 o 12,9?",
+  "peticion": "¿Qué número es mayor: 12,82 o 12,9?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el número mayor>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "12,9"
+ },
+ {
+  "id": "decimales-08",
+  "categoria": "decimales",
+  "tipo": "numero",
+  "pregunta": "Calcula 20,9 − 20,89.",
+  "peticion": "Calcula 20,9 − 20,89.\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el resultado>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "0,01"
+ },
+ {
+  "id": "decimales-09",
+  "categoria": "decimales",
+  "tipo": "numero",
+  "pregunta": "¿Qué número es mayor: 9,9 o 9,85?",
+  "peticion": "¿Qué número es mayor: 9,9 o 9,85?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el número mayor>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "9,9"
+ },
+ {
+  "id": "decimales-10",
+  "categoria": "decimales",
+  "tipo": "numero",
+  "pregunta": "Calcula 18,8 − 18,55.",
+  "peticion": "Calcula 18,8 − 18,55.\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el resultado>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "0,25"
+ },
+ {
+  "id": "razonamiento-01",
+  "categoria": "razonamiento",
+  "tipo": "numero",
+  "pregunta": "Un bocadillo y un refresco cuestan 3,70 € en total. El bocadillo cuesta 3,00 € más que el refresco. ¿Cuánto cuesta el refresco, en euros?",
+  "peticion": "Un bocadillo y un refresco cuestan 3,70 € en total. El bocadillo cuesta 3,00 € más que el refresco. ¿Cuánto cuesta el refresco, en euros?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el número>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "0,35"
+ },
+ {
+  "id": "razonamiento-02",
+  "categoria": "razonamiento",
+  "tipo": "numero",
+  "pregunta": "Si 3 máquinas tardan 3 minutos en fabricar 3 piezas, ¿cuántos minutos tardarán 100 máquinas en fabricar 100 piezas?",
+  "peticion": "Si 3 máquinas tardan 3 minutos en fabricar 3 piezas, ¿cuántos minutos tardarán 100 máquinas en fabricar 100 piezas?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el número>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "3"
+ },
+ {
+  "id": "razonamiento-03",
+  "categoria": "razonamiento",
+  "tipo": "numero",
+  "pregunta": "Un cultivo de bacterias duplica su tamaño cada hora y llena un frasco en 56 horas. ¿Cuántas horas tarda en llenar la mitad del frasco?",
+  "peticion": "Un cultivo de bacterias duplica su tamaño cada hora y llena un frasco en 56 horas. ¿Cuántas horas tarda en llenar la mitad del frasco?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el número>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "55"
+ },
+ {
+  "id": "razonamiento-04",
+  "categoria": "razonamiento",
+  "tipo": "numero",
+  "pregunta": "Una ciclista sube un puerto a 30 km/h y lo baja por la misma carretera a 70 km/h. ¿Cuál es su velocidad media en el recorrido completo, en km/h?",
+  "peticion": "Una ciclista sube un puerto a 30 km/h y lo baja por la misma carretera a 70 km/h. ¿Cuál es su velocidad media en el recorrido completo, en km/h?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el número>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "42"
+ },
+ {
+  "id": "razonamiento-05",
+  "categoria": "razonamiento",
+  "tipo": "numero",
+  "pregunta": "Un artículo cuesta 300 €. Su precio sube un 50 % y después baja un 20 %. ¿Cuánto cuesta al final, en euros?",
+  "peticion": "Un artículo cuesta 300 €. Su precio sube un 50 % y después baja un 20 %. ¿Cuánto cuesta al final, en euros?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el número>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "360"
+ },
+ {
+  "id": "razonamiento-06",
+  "categoria": "razonamiento",
+  "tipo": "numero",
+  "pregunta": "Un bocadillo y un refresco cuestan 3,20 € en total. El bocadillo cuesta 3,00 € más que el refresco. ¿Cuánto cuesta el refresco, en euros?",
+  "peticion": "Un bocadillo y un refresco cuestan 3,20 € en total. El bocadillo cuesta 3,00 € más que el refresco. ¿Cuánto cuesta el refresco, en euros?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el número>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "0,1"
+ },
+ {
+  "id": "razonamiento-07",
+  "categoria": "razonamiento",
+  "tipo": "numero",
+  "pregunta": "Si 9 máquinas tardan 9 minutos en fabricar 9 piezas, ¿cuántos minutos tardarán 60 máquinas en fabricar 60 piezas?",
+  "peticion": "Si 9 máquinas tardan 9 minutos en fabricar 9 piezas, ¿cuántos minutos tardarán 60 máquinas en fabricar 60 piezas?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el número>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "9"
+ },
+ {
+  "id": "razonamiento-08",
+  "categoria": "razonamiento",
+  "tipo": "numero",
+  "pregunta": "Un cultivo de bacterias duplica su tamaño cada hora y llena un frasco en 55 horas. ¿Cuántas horas tarda en llenar la mitad del frasco?",
+  "peticion": "Un cultivo de bacterias duplica su tamaño cada hora y llena un frasco en 55 horas. ¿Cuántas horas tarda en llenar la mitad del frasco?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el número>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "54"
+ },
+ {
+  "id": "razonamiento-09",
+  "categoria": "razonamiento",
+  "tipo": "numero",
+  "pregunta": "Un coche va de A a B a 45 km/h y vuelve de B a A por el mismo camino a 90 km/h. ¿Cuál es su velocidad media en el viaje completo, en km/h?",
+  "peticion": "Un coche va de A a B a 45 km/h y vuelve de B a A por el mismo camino a 90 km/h. ¿Cuál es su velocidad media en el viaje completo, en km/h?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el número>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "60"
+ },
+ {
+  "id": "razonamiento-10",
+  "categoria": "razonamiento",
+  "tipo": "numero",
+  "pregunta": "Un artículo cuesta 60 €. Su precio sube un 25 % y después baja un 25 %. ¿Cuánto cuesta al final, en euros?",
+  "peticion": "Un artículo cuesta 60 €. Su precio sube un 25 % y después baja un 25 %. ¿Cuánto cuesta al final, en euros?\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: RESPUESTA: <solo el número>. Escribe los números sin separador de miles y usa la coma para los decimales.",
+  "esperado": "56,25"
+ }
+]

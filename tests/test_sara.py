@@ -956,6 +956,101 @@ class TestVerificadoresYUtilidades(unittest.TestCase):
         grande = verifiers.calcular("1000*1000")
         self.assertEqual(verifiers.comprobar_propuesta("Son 1.000.000", "1000*1000", grande)[0], "correcta")
 
+    def test_cuenta_dentro_de_una_peticion_larga(self):
+        instruccion = ("\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: "
+                       "RESPUESTA: <solo el resultado>. Escribe los números sin separador de miles y usa la coma para los decimales.")
+        expr = verifiers.extraer_expresion("Calcula 646 × 294 − 1515 + 648." + instruccion)
+        self.assertEqual(expr, "646 × 294 − 1515 + 648")          # «−» tipográfico incluido
+        self.assertEqual(verifiers.calcular(expr), 189057)
+        self.assertEqual(verifiers.extraer_expresion("Calcula 3,7 − 3,34." + instruccion), "3,7 − 3,34")
+        self.assertEqual(verifiers.extraer_expresion("Calcula 646 × 294 y explica los pasos."), "646 × 294")
+
+    def test_no_comprueba_lo_que_no_es_inequivoco(self):
+        for peticion in ("Si x = 3 + 2, ¿cuánto vale x al cuadrado?",
+                         "Calcula el área de un círculo de radio 3 + 2",
+                         "Calcula 3 + 4 y multiplícalo por 2",
+                         "Calcula 3 + 4 por el número de días de la semana",
+                         "Calcula 10 / 3 y redondea a dos decimales",
+                         "Calcula el doble de 3 + 4",
+                         "¿Cuánto es 1.234 + 5.678?",                 # ¿miles o decimales?
+                         "¿Qué día de la semana fue el 12/10/1492?",    # una fecha no es una división
+                         "Calcula 20 % 7",                              # ¿porcentaje o resto?
+                         "Tengo 3 cajas. Calcula 3 + 4."):
+            self.assertIsNone(verifiers.extraer_expresion(peticion), peticion)
+        for peticion in ("¿Qué día de la semana será 100 días después del 1 de enero de 2025?",
+                         "¿Qué día de la semana fue el 25 de octubre de 1917 en el calendario juliano?",
+                         "¿Qué día de la semana fue el 12 de octubre de 1492?",
+                         "¿Cuántos días laborables faltan para el 10 de marzo de 2024 desde el 1 de marzo de 2024?",
+                         "Del 10 de marzo de 2025 al 20 de marzo de 2025, ¿cuántos días de vacaciones tengo?",
+                         "¿Cuántas veces aparece la letra «a» en la palabra «árbol»?",
+                         "¿Qué número es mayor: 1.234 o 1,5?"):
+            self.assertEqual(verifiers.comprobaciones(peticion), [], peticion)
+
+    def test_manda_la_respuesta_declarada(self):
+        c = verifiers.calcular("17*24")
+        def v(texto, expr="17 × 24", correcto=c):
+            return verifiers.comprobar_propuesta(texto, expr, correcto)[0]
+        self.assertEqual(v("17 × 24 = 408 según P1, pero yo creo que no.\n\nRESPUESTA: 418"), "incorrecta")
+        self.assertEqual(v("Hago la cuenta…\n\n**RESPUESTA:** 408"), "correcta")
+        self.assertEqual(v("RESPUESTA: 616.271", "616 × 1000 + 271", verifiers.calcular("616*1000+271")), "correcta")
+        self.assertEqual(v("RESPUESTA: 616 271", "616 × 1000 + 271", verifiers.calcular("616*1000+271")), "correcta")
+        self.assertEqual(v("RESPUESTA: \u221222", "10 − 32", verifiers.calcular("10-32")), "correcta")
+        self.assertIn("la propuesta da 418", verifiers.comprobar_propuesta("RESPUESTA: 418 (17 × 24)", "17 × 24", c)[1])
+        tercio = verifiers.calcular("10/3")
+        self.assertEqual(v("RESPUESTA: 3,33", "10 / 3", tercio), "correcta")        # redondeo de un periódico
+        self.assertEqual(v("RESPUESTA: 3,3", "10 / 3", tercio), "indeterminada")
+        self.assertEqual(v("RESPUESTA: 3,34", "10 / 3", tercio), "incorrecta")
+        exacto = verifiers.calcular("3,7 - 3,34")
+        self.assertEqual(v("RESPUESTA: 0,36", "3,7 − 3,34", exacto), "correcta")
+        self.assertEqual(v("RESPUESTA: 0,4", "3,7 − 3,34", exacto), "incorrecta")   # tiene resultado exacto corto
+        self.assertEqual(v("RESPUESTA: 0,46", "3,7 − 3,34", exacto), "incorrecta")
+        grande = verifiers.calcular("2^64")
+        self.assertEqual(v("RESPUESTA: 18.446.744.073.709.551.616", "2^64", grande), "correcta")
+        self.assertEqual(v("Es enorme: unos 1,8447 × 10^19.", "2^64", grande), "indeterminada")
+        self.assertEqual(v("RESPUESTA: 1.84e19", "2^64", grande), "indeterminada")
+        self.assertEqual(v("RESPUESTA: 2,1 × 10^19", "2^64", grande), "incorrecta")
+
+    def test_calendario(self):
+        sem = verifiers.comprobaciones("¿Qué día de la semana fue (o será) el 2 de julio de 1862?")[0]
+        self.assertEqual(sem.resultado, "el 2 de julio de 1862 es miércoles")
+        self.assertEqual(sem.juzgar("Razono…\nRESPUESTA: miércoles")[0], "correcta")
+        self.assertEqual(sem.juzgar("Razono…\nRESPUESTA: Jueves")[0], "incorrecta")
+        self.assertEqual(sem.juzgar("Puede ser martes o miércoles.")[0], "indeterminada")
+        ingles = verifiers.comprobaciones("What day of the week was July 4, 1776?")[0]
+        self.assertEqual(ingles.juzgar("Answer: Thursday")[0], "correcta")
+        faltan = verifiers.comprobaciones("Si hoy es 13 de octubre de 2027, ¿cuántos días faltan para el 17 de febrero de 2028?")[0]
+        self.assertIn("127 días", faltan.resultado)
+        self.assertEqual(faltan.juzgar("RESPUESTA: 127")[0], "correcta")
+        self.assertEqual(faltan.juzgar("RESPUESTA: 126")[0], "incorrecta")
+        entre = verifiers.comprobaciones("¿Cuántos días hay entre el 1 de marzo de 2024 y el 10 de marzo de 2024?")[0]
+        self.assertEqual(entre.juzgar("RESPUESTA: 9")[0], "correcta")
+        self.assertEqual(entre.juzgar("RESPUESTA: 8")[0], "indeterminada")         # quien cuenta solo los de en medio
+        self.assertEqual(entre.juzgar("RESPUESTA: 12")[0], "incorrecta")
+
+    def test_letras_y_comparacion(self):
+        letras = verifiers.comprobaciones("¿Cuántas veces aparece la letra «r» en la palabra «ferrocarrilero»?")[0]
+        self.assertEqual(letras.juzgar("f-e-r-r-o…\nRESPUESTA: 5")[0], "correcta")
+        self.assertEqual(letras.juzgar("RESPUESTA: 4")[0], "incorrecta")
+        self.assertEqual(letras.juzgar("Hay 3 sílabas con r y 2 más…")[0], "indeterminada")
+        ingles = verifiers.comprobaciones("How many times does the letter 'r' appear in 'strawberry'?")[0]
+        self.assertEqual(ingles.juzgar("Answer: 2")[0], "incorrecta")
+        mayor = verifiers.comprobaciones("¿Qué número es mayor: 9,11 o 9,9?")[0]
+        self.assertEqual(mayor.juzgar("9,11 tiene más cifras, pero…\nRESPUESTA: 9,9")[0], "correcta")
+        self.assertEqual(mayor.juzgar("RESPUESTA: 9,11")[0], "incorrecta")
+        self.assertEqual(mayor.juzgar("Compara 9,11 y 9,9.")[0], "indeterminada")
+
+    def test_conclusion_y_acuerdo(self):
+        peticion = "¿Cuánto es 17 × 24?"
+        self.assertIsNone(verifiers.verificar_conclusion("¿Cuál es la capital de Australia?", "Canberra"))
+        self.assertEqual(verifiers.verificar_conclusion(peticion, "RESPUESTA: 418")["veredicto"], "incorrecta")
+        self.assertEqual(verifiers.verificar_conclusion(peticion, "Es 408.")["veredicto"], "correcta")
+        evid = verifiers.comprobar(peticion, [{"etiqueta": "P1", "texto": "RESPUESTA: 418"}])
+        self.assertEqual((evid[0]["veredicto"], evid[0]["error"]), ("incorrecta", "Resultado numérico incorrecto"))
+        self.assertEqual(verifiers.acuerdo(["x\nRESPUESTA: 616271", "RESPUESTA: 616.271", "**RESPUESTA:** 616751"]), (2, 3))
+        self.assertEqual(verifiers.acuerdo(["RESPUESTA: Martes", "RESPUESTA: martes, 2 de julio"]), (2, 2))
+        self.assertEqual(verifiers.acuerdo(["RESPUESTA: 5", "RESPUESTA: 0,5"]), (1, 2))
+        self.assertIsNone(verifiers.acuerdo(["RESPUESTA: 5", "Creo que 5"]))
+
     def test_calculadora_segura(self):
         for malicioso in ("__import__('os')", "2**10**10", "(lambda: 1)()", "a + 1"):
             with self.assertRaises(Exception):
@@ -979,6 +1074,50 @@ class TestVerificadoresYUtilidades(unittest.TestCase):
         # Los escapes legítimos se respetan.
         self.assertEqual(extraer_json('{"a": "Paso 1\\nPaso 2 \\(x\\)"}'), {"a": "Paso 1\nPaso 2 \\(x\\)"})
         self.assertEqual(extraer_json('{"a": "\\\\frac{1}{2} \\"y\\" \\u00e9"}'), {"a": '\\frac{1}{2} "y" é'})
+
+
+class TestComprobacionesExactasEnElCiclo(unittest.TestCase):
+    """La jueza no puede contradecir una comprobación exacta sin que SARA lo note."""
+
+    def ciclo(self, modo):
+        api = ApiFalsa()
+        api.modo = modo
+        try:
+            modelos = [modelo(f"llm{i}", proveedor="falsa", modelo_api=f"modelo-{i}", privado=False) for i in range(4)]
+            s = sistema(modelos, proveedores={"falsa": {"tipo": "openai", "url_base": api.url, "variable_clave": None}},
+                        modo_demo="nunca")
+            return s.preguntar("¿Cuánto es 17 × 24?")
+        finally:
+            api.cerrar()
+
+    def test_la_jueza_rectifica_ante_la_comprobacion(self):
+        exp = self.ciclo("cuenta")
+        t = exp["tarea"]
+        self.assertIn("RESPUESTA: 408", t["respuesta_final"])
+        self.assertEqual(t["confianza"], 0.95)
+        traza = t["resolucion"]["trazabilidad"]
+        self.assertEqual(traza["revision_conclusion"]["antes"]["veredicto"], "incorrecta")
+        self.assertEqual(traza["revision_conclusion"]["despues"]["veredicto"], "correcta")
+        self.assertEqual([r["accion"] for r in exp["revisiones"]][-1], "revisar_conclusion")
+        self.assertFalse(any("no coincide con la comprobación exacta" in a for a in t["avisos"]))
+        self.assertEqual(t["resolucion"]["ajuste_confianza"]["original"], 0.9)
+
+    def test_si_la_jueza_insiste_se_avisa_y_baja_la_confianza(self):
+        t = self.ciclo("cuenta_terca")["tarea"]
+        self.assertIn("RESPUESTA: 418", t["respuesta_final"])
+        self.assertEqual(t["confianza"], 0.3)
+        self.assertTrue(any("no coincide con la comprobación exacta" in a for a in t["avisos"]))
+
+    def test_calibrar_confianza(self):
+        from sara.core import Sara
+        resp = lambda v: {"texto": f"Razono.\nRESPUESTA: {v}"}  # noqa: E731
+        self.assertEqual(Sara.calibrar_confianza(0.9, {"veredicto": "correcta"}, [])[0], 0.95)
+        self.assertEqual(Sara.calibrar_confianza(0.9, {"veredicto": "incorrecta"}, [])[0], 0.3)
+        self.assertEqual(Sara.calibrar_confianza(0.9, None, [resp(5), resp(5), resp(6)])[0], 0.77)
+        self.assertEqual(Sara.calibrar_confianza(0.9, None, [resp(5), resp(7), resp(6)])[0], 0.63)
+        self.assertEqual(Sara.calibrar_confianza(0.9, None, [resp(5), resp(5), resp(5)]), (0.9, None))
+        self.assertEqual(Sara.calibrar_confianza(0.6, None, [resp(5), resp(5), resp(6)]), (0.6, None))
+        self.assertEqual(Sara.calibrar_confianza(0.9, None, [{"texto": "Sin línea final"}, resp(5)]), (0.9, None))
 
 
 class TestAPI(unittest.TestCase):

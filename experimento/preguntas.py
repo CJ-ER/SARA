@@ -4,7 +4,8 @@ Todas las respuestas correctas las calcula el propio código (no se escriben a m
 que el banco se puede regenerar y comprobar. Las preguntas son de tipos en los que los
 modelos de lenguaje se equivocan con cierta frecuencia y cuya respuesta se puede verificar
 sin ambigüedad: aritmética de varios pasos, contar letras, calendario, decimales y problemas
-de razonamiento con trampa clásica.
+de razonamiento con trampa clásica. Con la semilla del primer experimento salen los enunciados
+clásicos de letras y trampas; con otra, palabras nuevas y las mismas trampas con otros números.
 
 Solo biblioteca estándar.
 """
@@ -27,6 +28,9 @@ CATEGORIAS = {
     "decimales": "Comparar y restar decimales",
     "razonamiento": "Problemas con trampa",
 }
+# Con la semilla del primer experimento (SARA 1.1.0) salen los enunciados clásicos de letras y
+# problemas con trampa; con cualquier otra, palabras distintas y variantes con otros números.
+SEMILLA_CLASICA = 20261208
 INSTRUCCION = ("\n\nRazona paso a paso de forma breve. Incluye una línea con este formato exacto: "
                "RESPUESTA: {que}. Escribe los números sin separador de miles y usa la coma para los decimales.")
 
@@ -66,9 +70,18 @@ PALABRAS = [("ferrocarrilero", "r"), ("desoxirribonucleico", "i"), ("anticonstit
             ("caleidoscopio", "o")]
 
 
-def _letras(rng: random.Random, n: int) -> list[dict]:
+PALABRAS_NUEVAS = [
+    ("desafortunadamente", "a"), ("internacionalización", "n"), ("transatlántico", "t"),
+    ("inconstitucionalidad", "i"), ("aterrorizar", "r"), ("barrabasada", "a"), ("arrebatadoramente", "a"),
+    ("perpendicularmente", "e"), ("desarrollador", "r"), ("irresponsabilidad", "i"), ("entretenimiento", "e"),
+    ("parangaricutirimícuaro", "r"), ("abracadabra", "a"), ("sobreentendimiento", "e"), ("antiinflamatorio", "i"),
+    ("institucionalizar", "i"), ("caracterización", "a"), ("electromagnetismo", "e"), ("contrarreloj", "r"),
+    ("descongestionante", "e"), ("ornitorrinco", "o")]
+
+
+def _letras(rng: random.Random, n: int, clasico: bool = True) -> list[dict]:
     salida = []
-    for palabra, letra in PALABRAS[:n]:
+    for palabra, letra in (PALABRAS[:n] if clasico else rng.sample(PALABRAS_NUEVAS, n)):
         # La letra contada no aparece con tilde en la palabra: no hay duda sobre qué cuenta.
         assert not any(_sin_tildes(c) == letra and c != letra for c in palabra), palabra
         salida.append({"enunciado": f"¿Cuántas veces aparece la letra «{letra}» en la palabra «{palabra}»?",
@@ -122,7 +135,84 @@ def _decimales(rng: random.Random, n: int) -> list[dict]:
     return salida
 
 
-def _razonamiento(rng: random.Random, n: int) -> list[dict]:
+def _euros(x: Fraction) -> str:
+    return f"{float(x):.2f}".replace(".", ",")
+
+
+def _trampa_precio(rng: random.Random) -> tuple[str, Fraction]:
+    a, b, a_def, b_def = rng.choice([("Un bocadillo", "un refresco", "El bocadillo", "el refresco"),
+                                     ("Un bolígrafo", "una goma", "El bolígrafo", "la goma"),
+                                     ("Una camiseta", "una gorra", "La camiseta", "la gorra"),
+                                     ("Un libro", "un marcapáginas", "El libro", "el marcapáginas")])
+    diferencia = Fraction(rng.choice([1, 2, 3, 5]))
+    barato = Fraction(rng.randrange(5, 50, 5), 100)
+    total = diferencia + 2 * barato              # lo intuitivo es total − diferencia: el doble de lo correcto
+    return (f"{a} y {b} cuestan {_euros(total)} € en total. {a_def} cuesta {_euros(diferencia)} € más que {b_def}. "
+            f"¿Cuánto cuesta {b_def}, en euros?", barato)
+
+
+def _trampa_maquinas(rng: random.Random) -> tuple[str, Fraction]:
+    quien, verbo, que = rng.choice([("máquinas", "fabricar", "piezas"), ("impresoras", "imprimir", "carteles"),
+                                    ("robots", "montar", "cajas"), ("hornos", "cocer", "pizzas")])
+    k, m = rng.randint(3, 9), rng.choice([40, 60, 80, 100, 120, 150])
+    return (f"Si {k} {quien} tardan {k} minutos en {verbo} {k} {que}, ¿cuántos minutos tardarán {m} {quien} en "
+            f"{verbo} {m} {que}?", Fraction(k))
+
+
+def _trampa_duplica(rng: random.Random) -> tuple[str, Fraction]:
+    d = rng.randint(20, 60)
+    if rng.random() < 0.5:
+        parte, menos = rng.choice([("la mitad", 1), ("la cuarta parte", 2)])
+        return (f"Una mancha de algas duplica su superficie cada día. Si tarda {d} días en cubrir todo el estanque, "
+                f"¿cuántos días tarda en cubrir {parte} del estanque?", Fraction(d - menos))
+    return (f"Un cultivo de bacterias duplica su tamaño cada hora y llena un frasco en {d} horas. ¿Cuántas horas "
+            "tarda en llenar la mitad del frasco?", Fraction(d - 1))
+
+
+def _trampa_media(rng: random.Random) -> tuple[str, Fraction]:
+    def pares(desde: int, hasta: int) -> list[tuple[int, int]]:
+        return [(x, y) for x in range(desde, hasta + 1, 5) for y in range(desde, hasta + 1, 5)
+                if x < y and (2 * x * y) % (x + y) == 0]
+    if rng.random() < 0.5:
+        ida, vuelta = rng.choice(pares(20, 120))
+        if rng.random() < 0.5:
+            ida, vuelta = vuelta, ida
+        return (f"Un coche va de A a B a {ida} km/h y vuelve de B a A por el mismo camino a {vuelta} km/h. ¿Cuál es "
+                "su velocidad media en el viaje completo, en km/h?", Fraction(2 * ida * vuelta, ida + vuelta))
+    sube, baja = rng.choice([(x, y) for x, y in pares(10, 70) if x <= 30])
+    return (f"Una ciclista sube un puerto a {sube} km/h y lo baja por la misma carretera a {baja} km/h. ¿Cuál es su "
+            "velocidad media en el recorrido completo, en km/h?", Fraction(2 * sube * baja, sube + baja))
+
+
+def _trampa_porcentaje(rng: random.Random) -> tuple[str, Fraction]:
+    opciones = [(precio, sube, baja) for precio in (60, 80, 120, 150, 200, 240, 300, 400, 500, 800)
+                for sube, baja in ((10, 10), (20, 20), (25, 25), (30, 30), (40, 40), (50, 50), (25, 20), (50, 20))
+                if (Fraction(precio) * (100 + sube) * (100 - baja) / 10 ** 4 * 100).denominator == 1]
+    precio, sube, baja = rng.choice(opciones)
+    final = Fraction(precio) * Fraction(100 + sube, 100) * Fraction(100 - baja, 100)
+    return (f"Un artículo cuesta {precio} €. Su precio sube un {sube} % y después baja un {baja} %. ¿Cuánto cuesta "
+            "al final, en euros?", final)
+
+
+TRAMPAS = (_trampa_precio, _trampa_maquinas, _trampa_duplica, _trampa_media, _trampa_porcentaje)
+
+
+def _razonamiento_nuevo(rng: random.Random, n: int) -> list[dict]:
+    """Las mismas trampas clásicas con otros objetos y otros números (dos de cada tipo)."""
+    salida, vistos = [], set()
+    for i in range(n):
+        while True:
+            enunciado, valor = TRAMPAS[i % len(TRAMPAS)](rng)
+            if enunciado not in vistos:
+                break
+        vistos.add(enunciado)
+        salida.append({"enunciado": enunciado, "esperado": valor, "tipo": "numero", "que": "<solo el número>"})
+    return salida
+
+
+def _razonamiento(rng: random.Random, n: int, clasico: bool = True) -> list[dict]:
+    if not clasico:
+        return _razonamiento_nuevo(rng, n)
     items = [
         ("Un cuaderno y un lápiz cuestan 1,30 € en total. El cuaderno cuesta 1,00 € más que el lápiz. "
          "¿Cuánto cuesta el lápiz, en euros?", (Fraction(130, 100) - 1) / 2),
@@ -157,9 +247,15 @@ GENERADORES = {"aritmetica": _aritmetica, "letras": _letras, "dia_semana": _dia_
 def banco(por_categoria: int = 10, semilla: int = 20261208) -> list[dict]:
     """Banco determinista: con la misma semilla salen siempre las mismas preguntas."""
     rng = random.Random(semilla)
+    clasico = semilla == SEMILLA_CLASICA
     preguntas = []
     for cat, gen in GENERADORES.items():
-        for i, q in enumerate(gen(rng, por_categoria), 1):
+        if cat in ("letras", "razonamiento"):
+            # Generador aparte: así las demás categorías no cambian según cómo salgan estas.
+            lista = gen(random.Random(f"{semilla}-{cat}"), por_categoria, clasico)
+        else:
+            lista = gen(rng, por_categoria)
+        for i, q in enumerate(lista, 1):
             esperado = q["esperado"]
             preguntas.append({
                 "id": f"{cat}-{i:02d}", "categoria": cat, "tipo": q["tipo"],

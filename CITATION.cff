@@ -8,14 +8,16 @@ abstract: >-
   elected every day among them consolidates a single answer. Verified errors are recorded and a
   model that fails twice in a row goes through a supervised recovery. The same pipeline drives a
   chat, server security audits and an on-device agent that acts on the user's computer with
-  per-step approval. Pure Python standard library, MIT licensed. The repository includes a
-  reproducible experiment that compares SARA with each model answering alone.
+  per-step approval. Whatever can be computed exactly (arithmetic, dates, letter counts, number
+  comparisons) is checked deterministically and the judge must yield to it. Pure Python standard
+  library, MIT licensed. The repository includes a reproducible experiment that compares SARA with
+  each model answering alone.
 authors:
   - family-names: "Espada"
     given-names: "Carlos Javier"
 repository-code: "https://github.com/CJ-ER/SARA"
 license: MIT
-version: "1.1.0"
+version: "1.2.0"
 date-released: "2026-12-08"
 doi: "10.5281/zenodo.24969443"
 identifiers:

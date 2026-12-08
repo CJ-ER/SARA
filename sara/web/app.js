@@ -1392,6 +1392,19 @@ function pintarTrazabilidad(exp) {
   const props = Object.entries(traza.propuestas || {}).map(([e, p]) => `<tr><td class="mono">${h(e)}</td><td>${h(p.modelo_id)}</td>
     <td class="mono">${h(p.propuesta_id)}</td><td class="num">${p.version_final}</td></tr>`).join("");
   const deterministas = (traza.comprobaciones_deterministas || []).map(d => `<li><strong>${h(d.propuesta)}</strong>: ${h(d.veredicto)} — ${h(d.detalle)}</li>`).join("");
+  const rev = traza.revision_conclusion;
+  const chk = traza.comprobacion_conclusion;
+  let conclusion = "";
+  if (rev && rev.antes) {
+    conclusion = `<li><strong>Conclusión de la jueza</strong>: no coincidía — ${h(rev.antes.detalle)}. La jueza la revisó; `
+      + (rev.despues && rev.despues.veredicto === "correcta" ? "ahora coincide.</li>"
+         : rev.despues ? `sigue sin coincidir — ${h(rev.despues.detalle)}</li>` : "no se puede comprobar la nueva.</li>");
+  } else if (chk) {
+    conclusion = `<li><strong>Conclusión de la jueza</strong>: ${h(chk.veredicto)} — ${h(chk.detalle)}</li>`;
+  }
+  const ajuste = (t.resolucion || {}).ajuste_confianza;
+  const lineaAjuste = ajuste ? `<li><strong>Confianza</strong>: de ${Math.round(ajuste.original * 100)} % a ${Math.round(ajuste.final * 100)} % — ${h(ajuste.motivo)}</li>` : "";
+  const comprobaciones = deterministas + conclusion + lineaAjuste;
   return `<dl class="datos">
       <dt>Tarea</dt><dd class="mono">${h(t.id)}</dd>
       <dt>Hash de la petición</dt><dd class="mono">${h(t.hash_peticion)}</dd>
@@ -1404,7 +1417,7 @@ function pintarTrazabilidad(exp) {
       <dt>Presupuesto</dt><dd>${usd(t.presupuesto_usd)} · gastado ${usd(exp.coste_usd)}</dd>
     </dl>
     ${props ? `<h3>Autoría (se revela al terminar)</h3><div class="tabla-scroll"><table><thead><tr><th>Etiqueta</th><th>Modelo</th><th>Propuesta</th><th class="num">Versión final</th></tr></thead><tbody>${props}</tbody></table></div>` : ""}
-    ${deterministas ? `<h3>Comprobaciones automáticas</h3><ul>${deterministas}</ul>` : ""}
+    ${comprobaciones ? `<h3>Comprobaciones automáticas</h3><ul>${comprobaciones}</ul>` : ""}
     <h3>Llamadas a modelos</h3>
     <div class="tabla-scroll"><table><thead><tr><th>Papel</th><th class="num">Llamadas</th><th class="num">Correctas</th><th class="num">Latencia media</th><th class="num">Coste</th></tr></thead><tbody>${llamadas}</tbody></table></div>
     <details class="json"><summary>Resolución completa (JSON)</summary><pre>${h(JSON.stringify(t.resolucion, null, 2))}</pre></details>`;

@@ -28,18 +28,19 @@ Anyone can run it with **their own accounts** (OpenAI, Anthropic, Gemini…), wi
 
 ## Does it work? An experiment with known answers
 
-![SARA got 58 of 60 right: one fewer than the best single model and 3 more than the majority vote](experimento/resultados/20261208-0100/grafico-en.svg)
+![SARA got 60 of 60 right: one more than the best single model and 3 more than the majority vote](experimento/resultados/20261208-1157/grafico-en.svg)
 
-Sixty questions that can be checked without argument (multi-step arithmetic, counting letters, calendar questions, decimals and trick questions), four low-cost models on OpenRouter, US$0.25 in total:
+Sixty questions that can be checked without argument (multi-step arithmetic, counting letters, calendar questions, decimals and trick questions), four low-cost models on OpenRouter, US$0.24 in total. This is the second run, with SARA 1.2.0 and a fresh question bank:
 
-- **SARA got 58 right.** The best single model, Gemma 4 31B, got 59; a majority vote of the workers, 55; the other three models, between 46 and 53.
-- With 60 questions none of these differences is conclusive (exact McNemar test: p = 1 against Gemma, p = 0.375 against the vote). What the run does show is that SARA ended one question short of the best model without knowing in advance which model that would be, and above the other three and the vote.
-- **The judge rescues and the judge spoils.** On four questions the workers split three ways or the majority was wrong, and the judge still kept the right answer. Both of SARA's misses were also the judge's call: once it backed a wrong calculation against two right ones, once it picked wrongly in a three-way split, each time at 95–100% stated confidence.
-- **Price:** about US$0.004 and 44 seconds per question with SARA, against US$0.0002 and 1.6 seconds for Gemma alone.
+- **SARA got all 60 right.** The best single model, Gemma 4 31B, got 59; a majority vote of the workers, 57; the other three models, between 44 and 57.
+- With 60 questions none of these differences is conclusive (exact McNemar test: p = 1 against Gemma, p = 0.25 against the vote).
+- **The exact checks make the difference.** On 50 of the 60 questions SARA computed the answer itself (arithmetic, dates, letter counts, comparisons) and showed it to the judge. The vote failed 3 of those 50, because two workers agreed on the same wrong weekday or all three disagreed, and SARA got all three right. The model acting as judge missed 3 questions when answering alone; as the judge, with the checks in front of it, it missed none.
+- **What it does not show.** Those checks are calculation, not intelligence: a single model with a calculator would have them too. On the 10 trick questions, where nothing can be checked, every model was right, so this time they tell no one apart. And since SARA stated 100% confidence on everything and got everything right, the confidence adjustment was not put to the test.
+- **Cost:** about US$0.004 and 38 s per question with SARA, against US$0.0002 and 1.3 s for Gemma alone.
 
-The full report, all 300 answers and an independent re-check of every number are in [`experimento/resultados/20261208-0100/`](experimento/resultados/20261208-0100/informe.md) (in Spanish). To rerun it with your own key: `python -m experimento.ejecutar`.
+**The first run** (SARA 1.1.0, a different question bank) scored 58 of 60, one below Gemma. Both misses were the judge's call: it backed a wrong calculation against two right ones and picked the wrong weekday in a split, each time at 95–100% stated confidence. Version 1.2.0 came out of that. Re-reading those answers with its checks, not one verdict contradicts the experiment's grading, both wrong conclusions get flagged and their confidence drops to 30%.
 
----
+Full reports, every answer and an independent re-check of the numbers (in Spanish): [second run](experimento/resultados/20261208-1157/informe.md) and [first run](experimento/resultados/20261208-0100/informe.md), with [its re-reading](experimento/resultados/20261208-0100/relectura-1.2.0.md). To rerun it with your own key: `python -m experimento.ejecutar`.
 
 ## Quick start
 
@@ -79,7 +80,7 @@ Your browser opens at **http://127.0.0.1:8765**. Stop it with `Ctrl+C`. If the p
 **Rules that keep it honest.**
 
 - **Daily judge election:** 70% objective metrics as a reviewer (error detection, false positives, calibration on questions with known answers, impartiality) and 30% votes from anonymous dossiers; nobody votes for itself; at most three terms in a row.
-- **Errors:** a reviewer can only *suspect* an error. Confirming it takes the judge's evidence plus an independent corroboration, such as another reviewer or an exact arithmetic check. An unconfirmed error never penalizes anyone.
+- **Errors:** a reviewer can only *suspect* an error. Confirming it takes the judge's evidence plus an independent corroboration, such as another reviewer or an exact check (arithmetic, dates, letter counts, number comparisons). An unconfirmed error never penalizes anyone.
 - **Recovery:** after two confirmed errors in a row the judge prepares new exercises in the same skill and grades them; the model returns at 67% or more. With API models, "learning" means lessons in the context; SARA never touches model weights.
 - **Audit trail:** every step is stored in a hash-chained log, so any answer can be traced back to who said what.
 
@@ -121,7 +122,7 @@ The code is pure Python standard library with SQLite. Start from `sara/core.py` 
 ## Limits
 
 - Several models agreeing does **not** prove they are right. The confidence SARA reports is an assessment, not a guarantee.
-- The automatic check only covers plain arithmetic; everything else depends on the evidence the models give.
+- The exact checks only cover arithmetic, dates, letter counts and number comparisons, and only when the request is unambiguous; everything else depends on the evidence the models give.
 - The simulated models of demo mode show the mechanism, not real answers.
 
 ## How to cite

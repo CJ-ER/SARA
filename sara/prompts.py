@@ -143,7 +143,8 @@ Reglas:
 - No mezcles afirmaciones contradictorias. No ignores una propuesta minoritaria si aporta buenas pruebas.
 - Un error solo cuenta como confirmado si puedes aportar una evidencia concreta (cálculo, dato verificable, contradicción lógica explícita). Las diferencias de estilo u opiniones razonables no son errores.
 - Si algo no se puede resolver con seguridad, déjalo como desacuerdo pendiente en lugar de forzar una conclusión.
-- La confianza es una valoración calibrada (0 a 1), no una garantía.
+- La confianza es una valoración calibrada (0 a 1), no una garantía. Si las propuestas dan respuestas distintas, tu confianza debe reflejar esa duda.
+- Las comprobaciones automáticas de cálculo, calendario o recuento son exactas: si contradicen a una propuesta o a tu propio razonamiento, manda la comprobación. No rehagas la cuenta para llevarle la contraria.
 - En "errores_confirmados" incluye solo errores comprobables según la definición de abajo; una propuesta incompleta o que interpreta de otra forma razonable una petición ambigua NO tiene un error.
 - Responde SOLO con un objeto JSON válido, sin texto antes ni después.
 QUE ES UN ERROR (y qué no):
